@@ -6,6 +6,7 @@ State is one JSON file, saved after every round; model answers are cached, so it
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from calendar import isleap
@@ -21,7 +22,8 @@ from .config import (
     INHERIT_MOST,
     LAST_YEAR,
     STATE,
-    world_population,
+    lived_during,
+    window,
 )
 from .llm import ask, ask_all
 from .seeds import seed_names
@@ -32,6 +34,8 @@ SCORE_RUNS = 3
 # What to look up: how many were struck, or how many it reached.
 TOLL_KINDS = {"famine", "epidemic", "natural disaster", "genocide or repression", "migration"}
 MAX_ROUNDS = 12
+# Which scoring rule the saved scores follow. When the rule changes, everything is scored again.
+SCALE = hashlib.sha256(prompts.SCORE.encode()).hexdigest()[:12]
 
 
 def to_year(text: str, *, end: bool = False) -> float | None:
@@ -58,9 +62,13 @@ def precision(text: str) -> float:
     return {0: 1.0, 1: 1 / 12}.get(parts, 0.0)
 
 
-def _alive(year: float) -> str:
-    people = world_population(year)
-    return f"{round(people / 1e7) * 10 if people > 1e8 else round(people / 1e6)} million"
+def _years(event: dict) -> str:
+    start, end = window(event)
+    return f"{int(start)} to {int(end)}"
+
+
+def _lived(event: dict) -> str:
+    return f"{lived_during(*window(event)) / 1e6:,.0f} million"
 
 
 def _chunks(items: list, size: int) -> list[list]:
@@ -85,6 +93,7 @@ class Graph:
         self.links: list[dict] = saved.get("links", [])
         self.asked: set[str] = set(saved.get("asked", []))
         self.unmatched: dict[str, int] = saved.get("unmatched", {})
+        self.scale: str = saved.get("scale", "")
         self.names = Resolver()
 
     def save(self) -> None:
@@ -94,6 +103,7 @@ class Graph:
             "links": self.links,
             "asked": sorted(self.asked),
             "unmatched": self.unmatched,
+            "scale": self.scale,
         }
         STATE.write_text(json.dumps(data, ensure_ascii=False, indent=1))
 
@@ -197,12 +207,11 @@ class Graph:
             evs = [self.events[t] for t in batch]
             text = "\n".join(
                 f"{i}. {e['title']} ({e['start']} to {e['end'] or 'later'}, {e['region']}): "
-                f"{e['description']}"
+                f"{e['description']}\n   Count from {_years(e)}; {_lived(e)} people lived during it."
                 + (f"\n   Found online: {e['source']['text']}" if "source" in e else "")
                 for i, e in enumerate(evs, 1)
             )
-            people = _alive(evs[-1]["t0"])
-            prompt = prompts.SCORE.format(items=text, population=people)
+            prompt = prompts.SCORE.format(items=text)
             if any("source" in e for e in evs):
                 prompt += prompts.SCORE_WITH_FACTS
             return _by_number(ask(prompt, prompts.SCORE_SCHEMA, model=model, run=run), batch)
@@ -213,7 +222,7 @@ class Graph:
                 guesses.setdefault(title, []).append((r["people"], r["intensity"]))
         for title, pairs in guesses.items():
             e = self.events[title]
-            world = world_population(e["t0"])
+            world = lived_during(*window(e))
             shares = sorted(
                 100 * min(p, world) / world * min(max(i, 0), 100) / 100 for p, i in pairs
             )
@@ -339,6 +348,13 @@ class Graph:
 
 def crawl(rounds: int = MAX_ROUNDS) -> Graph:
     g = Graph()
+    if g.events and g.scale != SCALE:
+        old = [t for t, e in g.events.items() if e["status"] == "in"]
+        print(f"[score] the rule changed, scoring {len(old)} events again", flush=True)
+        g.score(old)
+        g.scale = SCALE
+        g.save()
+    g.scale = SCALE
     if not g.events:
         print("[seeds]", flush=True)
         g.add(set(g.to_articles(dict.fromkeys(seed_names())).values()))

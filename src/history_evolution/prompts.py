@@ -25,12 +25,6 @@ WINDOW = f"{FIRST_YEAR}-{LAST_YEAR}"
 # What only matters once history goes back further than the last two centuries.
 SMALL_WORLD = " (or, before 1500, one person in a thousand alive at the time)" if FULL else ""
 MINUS = "\n- Years BCE are negative, in the same form: -0221, -3100, -10000." if FULL else ""
-OLDER = """- Black Death (first wave, 1346-1353): people 200,000,000, intensity 50
-- Qin unification of China (221 BCE): people 25,000,000, intensity 15
-- Assassination of Julius Caesar: people 300,000, intensity 5
-- COVID-19 pandemic: people 5,000,000,000, intensity 6
-""" if FULL else ""  # fmt: skip
-
 FILTER_SCHEMA = obj(keep=NUMBERS)
 FILTER = f"""Below are numbered Wikipedia article titles. Return the numbers of those that are:
 - a datable event or change (war, epidemic, famine, disaster, invention, law, treaty, revolution,
@@ -85,10 +79,16 @@ DESCRIBE = """For each numbered Wikipedia article, describe the event it covers.
 SCORE_SCHEMA = rows(n=INT, people=NUM, intensity=NUM)
 SCORE = """Estimate how many people each event directly affected, and how hard.
 
-people = the number of different people whose own life was changed by the event itself while it was going
-on or within 10 years after its start (for an invention, law or idea: within 15 years after it started).
-Count only DIRECT effects on people then alive. Never count later generations, later consequences, or
-everyone who eventually benefited. Never exceed the world population of the time ({population}).
+people = the number of different people whose own life was changed by the event itself, over the years given
+for it. These years cover the whole event, or the first century of an invention, a law or an idea, so
+count everyone it touched over that time, including people born meanwhile. Never exceed the number of people
+who lived during those years, which is given too.
+
+DIRECT effects only. When the event acted through another event (a war it triggered, a famine or a revolt that
+followed, an empire, a movement or an invention it made possible), the people touched by that other event
+are NOT counted here: they are counted there, and the link between the two is kept elsewhere. Ask of each
+person: did this event itself reach them? Fame and historical importance do not count.
+A change of regime, ruler, law or borders does reach everyone who lived under it, most of them lightly.
 
 intensity = average change in life per person counted, 0 to 100: 1 a small inconvenience, 5 a noticeable
 change in daily life, 15 a lasting change in work, rights or income, 35 livelihood or security badly
@@ -98,19 +98,25 @@ Intensity is an AVERAGE: when many people are lightly touched and few are killed
 Reference events, to keep the scale fixed:
 - World War I: people 800,000,000, intensity 30
 - 1918 influenza pandemic: people 600,000,000, intensity 18
+- Black Death (first wave): people 200,000,000, intensity 50
+- Atlantic slave trade (1526-1867): people 40,000,000, intensity 75 (the enslaved, and the communities raided)
 - Partition of India: people 60,000,000, intensity 45
-- Haber process (first 15 years): people 60,000,000, intensity 5
+- Haber process (first century): people 4,000,000,000, intensity 10 (those fed by its fertiliser)
+- Printing press (first century): people 60,000,000, intensity 6 (readers, and those read to; NOT the
+  Reformation)
+- Women's suffrage in the United States (first century): people 200,000,000, intensity 6
+- Qin unification of China: people 30,000,000, intensity 15
 - 1923 Great Kanto earthquake: people 4,000,000, intensity 45
-- Women's suffrage in the United States: people 30,000,000, intensity 8
+- Assassination of Franz Ferdinand: people 5,000, intensity 20 (NOT the war)
 - Sinking of the Titanic: people 12,000, intensity 75
-{older}
+
 {items}"""
 
 FACTS_SCHEMA = obj(facts=STR, url=STR)
 TOLL = """the dead; the displaced, jailed or ruined; the people who lived where it struck."""
 REACH = """the population of the country or lands where it changed how people lived, were ruled or could work,
-  at that date; how many of them it applied to, or how many used it, within about ten years. Those who fought,
-  marched or voted come second."""
+  then; how many of them it applied to, or how many used it, for as long as it lasted (up to a century for an
+  invention, a law or an idea). Those who fought, marched or voted come second."""
 FACTS = """Find the figures that show how many people this event directly touched, and how hard:
 
 {item}
@@ -283,4 +289,3 @@ too, in numbers that matter.
 # Filled in here, so that the text of the 1890-1950 edition, and its saved answers, stay the same.
 DESCRIBE = DESCRIBE.replace("{minus}", MINUS)
 EXPAND = EXPAND.replace("{minus}", MINUS)
-SCORE = SCORE.replace("{older}", OLDER)

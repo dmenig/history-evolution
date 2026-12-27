@@ -18,7 +18,7 @@ LENS_FLOOR = 0.005
 
 # Share of humanity, in percent: people affected x intensity / people alive.
 # The crawl explores everything above CRAWL_CUTOFF; finalize then keeps the top TARGET_EVENTS.
-CRAWL_CUTOFF = 0.11
+CRAWL_CUTOFF = 0.02 if FULL else 0.11
 
 # A campaign inside a larger war must reach this by itself to get its own bubble. Otherwise the
 # world wars would fill the picture with their own pieces.
@@ -65,26 +65,66 @@ CLASS_OF = {
     "economic change": "economy",
 }
 
-# Mid-year world population, millions (UN and US Census Bureau historical estimates, rounded).
-POPULATION = {1850: 1260, 1900: 1650, 1910: 1750, 1920: 1860, 1930: 2070, 1940: 2300, 1950: 2500}
-if FULL:
-    # Our World in Data, "Population" (HYDE, Gapminder, UN), CC BY 4.0, rounded.
-    POPULATION = {
-        -10000: 4.5, -8000: 7.3, -6000: 13.3, -5000: 19.2, -4000: 28.9, -3000: 44.6, -2000: 72.7,
-        -1000: 110.5, 0: 232.3, 200: 240.8, 500: 253.4, 600: 271.6, 800: 285.9, 1000: 323.5,
-        1100: 397.9, 1200: 444.7, 1300: 456.2, 1400: 442.3, 1500: 503.1, 1600: 516.1, 1700: 595.5,
-        1750: 753.3, 1800: 983.1, 1850: 1275.6, 1900: 1627.3, 1910: 1767.4, 1920: 1895.4,
-        1930: 2071.8, 1940: 2292.0, 1950: 2493.1, 1960: 3015.5, 1970: 3694.7, 1980: 4447.6,
-        1990: 5327.8, 2000: 6171.7, 2010: 7021.7, 2020: 7887.0, 2025: 8230.0,
-    }  # fmt: skip
+# World population, millions.
+# Our World in Data, "Population" (HYDE, Gapminder, UN), CC BY 4.0, rounded.
+POPULATION = {
+    -10000: 4.5, -8000: 7.3, -6000: 13.3, -5000: 19.2, -4000: 28.9, -3000: 44.6, -2000: 72.7,
+    -1000: 110.5, 0: 232.3, 200: 240.8, 500: 253.4, 600: 271.6, 800: 285.9, 1000: 323.5,
+    1100: 397.9, 1200: 444.7, 1300: 456.2, 1400: 442.3, 1500: 503.1, 1600: 516.1, 1700: 595.5,
+    1750: 753.3, 1800: 983.1, 1850: 1275.6, 1900: 1627.3, 1910: 1767.4, 1920: 1895.4,
+    1930: 2071.8, 1940: 2292.0, 1950: 2493.1, 1960: 3015.5, 1970: 3694.7, 1980: 4447.6,
+    1990: 5327.8, 2000: 6171.7, 2010: 7021.7, 2020: 7887.0, 2025: 8230.0,
+}  # fmt: skip
+
+
+# Births per year for 1,000 people alive: about 40 through most of history, falling since 1950.
+BIRTHS = {-10000: 40, 1950: 37, 1970: 33, 1990: 26, 2010: 20, 2025: 16}
+
+# An invention, a law or an idea often has no end date. It then counts everyone it touched for this
+# long. One known to have lasted a while (a trade, a movement, an age) counts over its own years.
+LASTING_YEARS = 100
+LASTING_KINDS = {
+    "invention or discovery", "law or reform", "religion or idea", "social movement",
+    "economic change",
+}  # fmt: skip
+NOW = 2025
+
+
+def _between(table: dict[int, float], year: float) -> float:
+    years = sorted(table)
+    for a, b in zip(years, years[1:]):
+        if year <= b:
+            return table[a] + (year - a) / (b - a) * (table[b] - table[a])
+    return table[years[-1]]
 
 
 def world_population(year: float) -> float:
-    years = sorted(POPULATION)
-    if not years[0] <= year <= years[-1] + 1:
+    if not min(POPULATION) <= year <= max(POPULATION) + 1:
         raise ValueError(f"No world population for {year}: extend POPULATION.")
-    for a, b in zip(years, years[1:]):
-        if year <= b:
-            t = (year - a) / (b - a)
-            return 1e6 * (POPULATION[a] + t * (POPULATION[b] - POPULATION[a]))
-    return 1e6 * POPULATION[years[-1]]
+    return 1e6 * _between(POPULATION, year)
+
+
+def window(event: dict) -> tuple[float, float]:
+    """The years over which an event counts the people it touched."""
+    start = event["t0"]
+    end = NOW if event["end"] == "" else event["t1"]
+    if event["kind"] == "invention or discovery":
+        end = start + LASTING_YEARS
+    elif event["kind"] in LASTING_KINDS and (event["end"] == "" or end - start < 1):
+        end = start + LASTING_YEARS
+    return start, max(start, min(end, NOW))
+
+
+def lived_during(start: float, end: float) -> float:
+    """Everyone alive at some point between two dates: those there at the start, then the births.
+
+    An event that lasts for centuries touches more people than are alive on any one day, so its
+    share of humanity has to be a share of all of them.
+    """
+    total, year = world_population(start), start
+    while year < end:
+        step = min(10.0, end - year)
+        middle = year + step / 2
+        total += step * world_population(middle) * _between(BIRTHS, middle) / 1000
+        year += step
+    return total

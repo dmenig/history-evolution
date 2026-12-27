@@ -3,7 +3,7 @@ import pytest
 
 from history_evolution import crawl, finalize, places
 from history_evolution.colours import GREY, colours, kinship
-from history_evolution.config import INHERIT, INHERIT_MOST, world_population
+from history_evolution.config import INHERIT, INHERIT_MOST, lived_during, window, world_population
 
 
 def event(title, t0, impact=0.0, start=None, part_of="", status="in"):
@@ -49,9 +49,29 @@ def test_dates():
 
 
 def test_world_population_is_interpolated_and_bounded():
-    assert world_population(1905) == pytest.approx(1.7e9)
+    assert world_population(1905) == pytest.approx(1.7e9, rel=0.01)
     with pytest.raises(ValueError):
-        world_population(1500)
+        world_population(-20000)
+
+
+def test_an_event_counts_people_over_the_years_it_lasts():
+    def years(kind, t0, end, t1):
+        return window({"kind": kind, "t0": t0, "end": end, "t1": t1})
+
+    assert years("war", 1914.0, "1918", 1918.9) == (1914.0, 1918.9)
+    assert years("war", 2014.0, "", 2014.0) == (2014.0, 2025)  # still going on
+    assert years("invention or discovery", 1440.0, "1440", 1440.9) == (1440.0, 1540.0)
+    assert years("invention or discovery", 1969.0, "1969", 1969.9) == (1969.0, 2025)
+    assert years("law or reform", 1920.0, "1933", 1933.9) == (1920.0, 1933.9)  # repealed
+    assert years("religion or idea", 30.0, "", 30.0) == (30.0, 130.0)
+    assert years("treaty or new state", 1947.6, "1947", 1947.7) == (1947.6, 1947.7)
+    assert years("economic change", 1526.0, "1867", 1867.9) == (1526.0, 1867.9)
+
+
+def test_everyone_who_lived_during_an_event_includes_those_born_meanwhile():
+    assert lived_during(1900, 1900) == world_population(1900)
+    assert lived_during(1900, 1901) == pytest.approx(1.04 * world_population(1900), rel=0.01)
+    assert lived_during(1526, 1867) > 5 * world_population(1867)
 
 
 def test_trigger_inherits_importance_and_it_fades(graph):
@@ -214,7 +234,7 @@ def test_descent_follows_the_strongest_cause_without_circles(graph):
 def test_scoring_sees_the_figures_found_online(graph, monkeypatch):
     g = graph([event("flood", 1900.0, 1.0), event("quake", 1900.0, 1.0)])
     for e in g.events.values():
-        e |= {"region": "Europe", "kind": "natural disaster"}
+        e |= {"region": "Europe", "kind": "natural disaster", "end": "1900", "t1": 1900.0}
     asked = []
 
     def ask(prompt, schema, web=False, **k):

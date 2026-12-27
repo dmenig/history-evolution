@@ -20,10 +20,12 @@ Understand all of history from one picture. It is the counterpart of the music e
 ## The choices made along the way
 
 ### Size is a share of humanity
-Impact is people affected × intensity, divided by everyone alive at the time. In absolute numbers the 20th century would dwarf everything before it, simply because more people were alive.
+Impact is people affected × intensity, divided by everyone who lived during the event. In absolute numbers the 20th century would dwarf everything before it, simply because more people were alive.
 
-### Only direct effects are counted
-An invention can end up touching billions. Counting that would credit it with everything that followed, so each event is scored only on the people it changed directly and soon after. Its later influence shows in what it led to.
+### Only direct effects are counted, for as long as they last
+The people affected by an event are those whose life the event itself changed, however long it went on. A slave trade that lasted three centuries counts all three. An invention, a law or an idea with no end date counts its first hundred years. Such an event is compared with everyone who lived over those same years, since a century sees many more people than any one day. A change of regime or of law reaches everyone who lives under it, most of them lightly.
+
+What came through another event is never included. The people caught in a war belong to the war, and none of them to the treaty or the shot that led to it. The model scoring an event is told to leave its consequences out, because it would weigh them differently each time. If an event matters through what it led to, that is worked out from the links and their weights, by one rule that is the same for all.
 
 ### History needs a cutoff
 Genres run out; events do not, because there is always a smaller one. "Until nothing new" therefore means "until nothing new is big enough". A small event still gets in when it was a major cause of a big one, as with the assassination of Franz Ferdinand. That inherited importance fades with every step back, so the search ends.
@@ -79,7 +81,7 @@ Causes rarely stay within one type: a law leads to a war that leads to a law. Wh
 - **The numbers are estimates by a language model,** steadied by fixed reference events and by figures found online. A source gives a death toll or a number of displaced; how many more lives changed, and how much, is still the model's estimate. Read them as orders of magnitude, good for comparing, not for quoting.
 - **The reference events are a judgement call.** Changing them moves everything else.
 - **Small peoples weigh little.** Sizing by share of humanity favours China, India, Russia and the world wars. An atrocity that destroyed a small people can fall below the cutoff. That follows from the choice of measure and says nothing about how grave it was.
-- **What builds up slowly is hard to see.** Colonial rule or the spread of schooling has no single date, so it shows less than a war does. Events that began before the period are left out even when they went on into it.
+- **What builds up slowly is hard to see.** The spread of schooling has no single date, so it shows less than a war does. Events that began before the period are left out even when they went on into it.
 - **Causes are simplified.** Historians argue about most of these links; the graph shows the widely accepted ones.
 - **A weight is a thought experiment.** Nobody can rerun history without the First World War. The weights rank causes sensibly; a few points of difference mean nothing.
 - **A colour is a hint.** Hundreds of events share a few dozen shades one can tell apart, so two events of the same colour are probably related, and the lines say how.
