@@ -3,7 +3,7 @@ import re
 import numpy as np
 import pytest
 
-from history_evolution import crawl, finalize, places
+from history_evolution import crawl, finalize, places, prompts
 from history_evolution.colours import GREY, colours, kinship
 from history_evolution.config import INHERIT, INHERIT_MOST, lived_during, window, world_population
 
@@ -17,6 +17,7 @@ def event(title, t0, impact=0.0, start=None, part_of="", status="in"):
         "start": start or str(int(t0)),
         "end": "",
         "description": "",
+        "region": "",
         "impact": impact,
         "part_of": part_of,
     }
@@ -48,6 +49,10 @@ def test_dates():
     assert crawl.to_year("") is None
     assert crawl.to_year("unknown") is None
     assert crawl.to_year("-0044-03") == -44
+    assert crawl.to_year("1970s") == 1970
+    assert 1979 < crawl.to_year("1970s", end=True) < 1980
+    assert crawl.to_year("16th century") == 1501
+    assert crawl.to_year("1400 BCE") == -1400
 
 
 def test_world_population_is_interpolated_and_bounded():
@@ -139,6 +144,8 @@ def test_merging_duplicates_moves_their_links_and_parts(graph, monkeypatch):
         e["kind"] = "war"
 
     def ask(prompt, schema):
+        if schema is prompts.TWINS_SCHEMA:  # whichever comes first, the civil war is the one to keep
+            return {"items": [{"n": 1, "verdict": re.search(r"([AB]): civil war", prompt)[1]}]}
         n = {m[2]: int(m[1]) for m in re.finditer(r"^(\d+)\. (.+?) \(", prompt, re.M)}
         both = "revolution" in n and "civil war" in n
         rows = [{"n": n["revolution"], "verdict": "same", "of": n["civil war"]}] if both else []

@@ -41,12 +41,23 @@ ARRIVALS = {
     "economic change",
 }  # fmt: skip
 TIDY_WINDOW, TIDY_OVERLAP, TIDY_BIGGEST = 100, 40, 400
+TWINS_BATCH = 15
 # Which scoring rule the saved scores follow. When the rule changes, everything is scored again.
 SCALE = hashlib.sha256(prompts.SCORE.encode()).hexdigest()[:12]
 
 
 def to_year(text: str, *, end: bool = False) -> float | None:
-    """'1914-07-28' -> 1914.57. A bare year means its start, or its last day when `end`."""
+    """'1914-07-28' -> 1914.57. A bare year means its start, or its last day when `end`.
+
+    '1970s' and '16th century' mean their first year, or their last day when `end`.
+    """
+    text = (text or "").strip()
+    if m := re.fullmatch(r"(-?\d{1,4}0)s", text):
+        return int(m[1]) + (9.999 if end else 0.0)
+    if m := re.fullmatch(r"(\d{1,2})(?:st|nd|rd|th) century", text):
+        return 100 * int(m[1]) - (0.001 if end else 99.0)
+    if m := re.fullmatch(r"(\d{1,5}) BCE?", text):
+        text = "-" + m[1]
     m = re.fullmatch(r"\s*(-?\d{1,5})(?:-(\d{1,2}))?(?:-(\d{1,2}))?\s*", text or "")
     if not m:
         return None
@@ -280,7 +291,7 @@ class Graph:
     def tidy(self, titles: list[str]) -> None:
         """Take out general subjects, and merge the articles that are about one and the same event.
 
-        Events settled in an earlier round stay, so that the graph does not change under its links.
+        Two events settled in an earlier round are not compared again.
         """
         titles = sorted(titles, key=lambda t: (self.events[t]["t0"], t))
         arrivals = [t for t in titles if self.events[t]["kind"] in ARRIVALS]
@@ -302,9 +313,15 @@ class Graph:
             left = [t for t in order if self.events[t]["status"] == "in"]
             starts = range(0, max(1, len(left) - TIDY_OVERLAP), TIDY_WINDOW - TIDY_OVERLAP)
             windows = [w for i in starts if fresh.intersection(w := left[i : i + TIDY_WINDOW])]
+            twins: dict[frozenset, tuple[str, str]] = {}
             for batch, got in ask_all(windows, judge, "tidy"):
                 for title, r in got:
-                    self._take_out(title, r, batch, fresh)
+                    keep = batch[r["of"] - 1] if 1 <= r["of"] <= len(batch) else title
+                    if r["verdict"] == "same" and title != keep and fresh & {title, keep}:
+                        twins.setdefault(frozenset((title, keep)), (title, keep))
+                    elif r["verdict"] == "subject" and title in fresh:
+                        self.events[title]["status"] = "subject"
+            self.merge(list(twins.values()))
         for t in fresh:
             self.events[t]["settled"] = True
         out = [self.events[t]["status"] for t in fresh]
@@ -315,26 +332,47 @@ class Graph:
                     link[side] = self.names.same[link[side]]
         self.links = [link for link in self.links if link["parent"] != link["child"]]
 
-    def _take_out(self, title: str, r: dict, batch: list[str], fresh: set[str]) -> None:
-        event = self.events[title]
-        if r["verdict"] == "subject":
-            if title in fresh and event["status"] == "in":
-                event["status"] = "subject"
-            return
-        keep = batch[r["of"] - 1] if 1 <= r["of"] <= len(batch) else title
-        if title not in fresh:
-            title, keep = keep, title
-        while keep in self.names.same:
-            keep = self.names.same[keep]
-        event = self.events[title]
-        if (
-            title in fresh
-            and title != keep
-            and event["status"] == "in"
-            and self.events[keep]["status"] == "in"
-        ):
-            event |= {"status": "same", "same_as": keep}
-            self.names.same[title] = keep
+    def merge(self, twins: list[tuple[str, str]]) -> None:
+        """Look at each supposed pair by itself: is it one event, and which article stands for it?
+
+        In a long list the model tends to keep a brand or one country's share over the whole.
+        """
+
+        def judge(batch: list[tuple[str, str]]) -> list[tuple[tuple[str, str], dict]]:
+            lines = []
+            for i, pair in enumerate(batch, 1):
+                lines.append(f"{i}.")
+                for letter, t in zip("AB", pair, strict=True):
+                    e = self.events[t]
+                    dates = f"{e['start']} to {e['end'] or 'now'}"
+                    lines.append(f"   {letter}: {t} ({dates}, {e['region']}): {e['description']}")
+            prompt = prompts.TWINS.format(items="\n".join(lines))
+            return _by_number(ask(prompt, prompts.TWINS_SCHEMA), batch)
+
+        # A twin can turn out to belong with an article that was itself merged: ask about that one.
+        for _ in range(4):
+            twins = sorted({
+                (a, b) for a, b in twins
+                if a != b and self.events[a]["status"] == self.events[b]["status"] == "in"
+            })  # fmt: skip
+            later = []
+            for _, got in ask_all(_chunks(twins, TWINS_BATCH), judge, "one or two"):
+                for (a, b), r in got:
+                    if r["verdict"] == "two":
+                        continue
+                    out, keep = (b, a) if r["verdict"] == "A" else (a, b)
+                    if self.events[out]["status"] == self.events[keep]["status"] == "in":
+                        self.events[out] |= {"status": "same", "same_as": keep}
+                        self.names.same[out] = keep
+                    else:
+                        while out in self.names.same:
+                            out = self.names.same[out]
+                        while keep in self.names.same:
+                            keep = self.names.same[keep]
+                        later.append((out, keep))
+            twins = later
+            if not twins:
+                break
 
     # --- importance --------------------------------------------------------
 

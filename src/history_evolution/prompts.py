@@ -85,11 +85,13 @@ DESCRIBE = """For each numbered Wikipedia article, describe the event it covers.
   hold: answer true, and describe that. A book known above all for describing a slow change (Bowling Alone: the
   fading of community life in the United States) stands for that change: describe the change, from when it set
   in. A book known for what it set off stays the book. False only for a person, a place, an ethnic
-  group, an organisation or party as such, a state with no particular change, a field of study, a list or
+  group, an organisation or party as such, a field of study, a list or
   "History of ..." overview, or a period. A period (the Middle Ages, the Victorian era, the Edo period, the
   Roaring Twenties) is a label for a stretch of time, in which many separate things happened. An article named
   like a period still counts when it is about one thing that happened: a chain of wars (the Warring States), a
   crisis, a movement of ideas (the Enlightenment).
+  The rule of a dynasty, an empire or a republic over a people (the Han, the Mughals, the Roman Republic) is a regime
+  they lived under: true, described by how it ruled and what changed for them.
 - label: the event's name for a chart, at most 32 characters, sentence case, clear on its own.
 - start, end: YYYY, YYYY-MM or YYYY-MM-DD, as precise as is firmly known. For an invention, idea or
   law, end = start. end = "" only if still going on. An idea, a system or a change that grew slowly starts
@@ -121,10 +123,14 @@ A change of regime, ruler, law, borders, or social or economic system does reach
 most of them lightly. A book or an idea reaches those who read it, were taught it or lived by it;
 the laws, regimes and wars it inspired are other events.
 
-intensity = average change in life per person counted, 0 to 100: 1 a small inconvenience, 5 a noticeable
-change in daily life, 15 a lasting change in work, rights or income, 35 livelihood or security badly
-damaged, 60 displacement, imprisonment or loss of close family, 100 death.
+intensity = average change in life per person counted, 0 to 100, decimals allowed: 0.1 something they saw or used
+that left their life as it was, 1 a small inconvenience or comfort, 5 a noticeable change in daily life, 15 a
+lasting change in work, rights or income, 35 livelihood or security badly damaged, 60 displacement,
+imprisonment or loss of close family, 100 death.
 Intensity is an AVERAGE: when many people are lightly touched and few are killed, it is low.
+Ask how different these people's lives would have been without it, with everything else in place. A fashion, a
+format, a genre of entertainment, a feature or brand of something larger, a way of selling or a buzzword
+reaches billions and changes almost nothing for them: 0.05 to 0.5, never more. A handy product is about 1.
 
 Reference events, to keep the scale fixed:
 - World War I: people 800,000,000, intensity 30
@@ -145,6 +151,10 @@ Reference events, to keep the scale fixed:
 - Neoliberalism (since 1979): people 1,500,000,000, intensity 5 (NOT the privatisations, trade deals and
   crises, which are other events)
 - Social media (since 2004): people 5,500,000,000, intensity 5 (a noticeable change in daily life, no more)
+- Supermarkets (first century): people 4,500,000,000, intensity 2
+- Bottled water (since 1970): people 5,000,000,000, intensity 0.5
+- Selfies (since 2010): people 4,500,000,000, intensity 0.1
+- Vertical video (since 2011): people 5,000,000,000, intensity 0.05
 - Urbanisation (first century, from 1800): people 300,000,000, intensity 18
 - Women's suffrage in the United States (first century): people 200,000,000, intensity 6
 - Qin unification of China: people 30,000,000, intensity 15
@@ -263,6 +273,28 @@ the empire that came of it; a revolution and the civil war after it; one great o
 disease kept returning; a distinct invention that people used by itself (the washing machine,
 the telephone); a battle or campaign and its war; a book and the idea or regime it inspired; two events of the
 same kind. When in doubt leave the entry in. Look at every entry, there are often several to take out.
+
+{items}"""
+
+TWINS_SCHEMA = rows(n=INT, verdict={"enum": ["A", "B", "two"]})
+TWINS = """Each numbered pair holds two entries of a chart of history that may be one and the same event. The chart shows
+each happening once. Answer for every pair:
+
+- "two": they are different happenings, and both should be on the chart. A cause and its consequence; a campaign and
+  its war; a law, plan or measure and the policy it began; a movement and one organisation or book in it; an
+  empire and one of its colonies; a regime and the election or coup that began it; two successive plans, crises,
+  wars, leaders or outbreaks; a famous event and the vague trend around it (the Great Famine in Ireland and the
+  potato failures in Europe, the Napoleonic Code and civil law); an invention and a later or different one that
+  people used by itself (satellites and Sputnik, colour film and film).
+- "A" or "B": they are one happening or one change under two names or at two sizes, and this is the entry to keep.
+  This includes a component, a part of the equipment, a standard, a generation, a sub-service or a feature of the
+  other (a SIM card, 3G and the mobile phone; power stations, the grid and electrification; webmail and email;
+  a web protocol and the web). Keep the whole, as a history teacher would name it: the worldwide change over one
+  country's share of it, the kind of thing over one brand or model (search engines over Google), the thing people
+  used over its component or technical name. When they are about equally wide, keep the better known name (the 2016
+  United States presidential election over the 2016 United States elections, Islam over the spread of Islam).
+
+When unsure, answer "two".
 
 {items}"""
 
