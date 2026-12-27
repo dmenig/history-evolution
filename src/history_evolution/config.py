@@ -19,13 +19,15 @@ INSPIRING = {
     "religion or idea", "book or text", "election or change of power", "social movement",
     "social or economic system",
 }  # fmt: skip
-TARGET_EVENTS = 4000
+TARGET_EVENTS = 6000
 
 # The biggest events get more care: their figures and causes are looked up on the web.
 LOOKED_UP = 300
 
-# A campaign inside a larger war must reach this by itself to get its own bubble. Otherwise the
-# world wars would fill the picture with their own pieces.
+# A campaign inside a larger war gets its own bubble only if it reaches this by itself, or if it is
+# among the events that led to the most: one in CAMPAIGN_RANK of the page. Otherwise the world wars
+# would fill the picture with their own pieces.
+CAMPAIGN_RANK = 2
 CAMPAIGN_CUTOFF = 0.6
 
 # A cause inherits this much of the impact of what it caused. "minor" passes on nothing,

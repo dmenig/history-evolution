@@ -112,6 +112,7 @@ class Graph:
         self.asked: set[str] = set(saved.get("asked", []))
         self.unmatched: dict[str, int] = saved.get("unmatched", {})
         self.scale: str = saved.get("scale", "")
+        self._counted, self._pairs = -1, set()
         self.names = Resolver()
         self.names.same = {t: e["same_as"] for t, e in self.events.items() if "same_as" in e}
 
@@ -392,10 +393,30 @@ class Graph:
         return value
 
     def whole_of(self, title: str) -> str | None:
-        """The larger event this one is a component of, as an article title."""
+        """The larger event this one is a component of, as an article title.
+
+        What set the larger event off is its cause, even when it was also its first act: the
+        September 11 attacks and the war on terror, the invasion of Poland and World War II.
+        """
         name = self.events[title].get("part_of") if title in self.events else None
         page = self.names.get(name) if name else None
-        return page["title"] if page and page["title"] != title else None
+        if not page or page["title"] == title:
+            return None
+        whole = page["title"]
+        if (title, whole) in self._major() and whole in self.events:
+            start, began = self.events[title]["t0"], self.events[whole]["t0"]
+            if start is not None and began is not None and start <= began + 0.1:
+                return None
+        return whole
+
+    def _major(self) -> set[tuple[str, str]]:
+        """The pairs where one event is said to have brought about the other."""
+        if self._counted != len(self.links):
+            self._counted = len(self.links)
+            self._pairs = {
+                (k["parent"], k["child"]) for k in self.links if k["strength"] == "major"
+            }
+        return self._pairs
 
     def same_whole(self, a: str, b: str) -> bool:
         return self.whole_of(a) == b or self.whole_of(b) == a

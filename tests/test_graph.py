@@ -171,9 +171,26 @@ def test_a_campaign_needs_more_weight_than_an_event_of_its_own(graph):
             event("flood", 1931.0, 0.3) | {"kind": "natural disaster"},
         ]
     )
-    value = g.importance()
-    kept = {t for t in value if finalize.deserves_bubble(g, t, value)}
-    assert kept == {"war", "great front", "genocide", "flood"}
+    for e in g.events.values():
+        e["intensity"] = 30
+    own = {t: e["impact"] for t, e in g.events.items()}
+    kept = finalize.ranking(g, set(own), own, target=0)
+    assert set(kept) == {"war", "great front", "genocide", "flood"}
+    # Pearl Harbor is one battle, but what it led to earns it a place.
+    kept = finalize.ranking(g, set(own), own | {"small front": 9.0}, target=5)
+    assert "small front" in kept
+
+
+def test_three_ways_to_get_on_the_page(graph):
+    names = ["huge", "book", "small genocide"] + [f"dull {i}" for i in range(9)]
+    g = graph([event(t, 1900.0, 0.2) for t in names])
+    for t, e in g.events.items():
+        e |= {"kind": "law or reform", "intensity": 90 if "genocide" in t else 5}
+    g.events["huge"]["impact"], g.events["book"]["impact"] = 9.0, 0.001
+    g.events["small genocide"]["impact"] = 0.1
+    value = {t: e["impact"] for t, e in g.events.items()} | {"book": 3.0}
+    g.events["huge"]["intensity"] = 0.5
+    assert set(finalize.ranking(g, set(value), value, target=3)[:3]) == {"huge", "book", "small genocide"}
 
 
 def test_weight_is_how_much_less_likely_it_was_without_the_cause(graph, monkeypatch):
@@ -325,3 +342,13 @@ def test_unknown_countries_are_left_out_and_lost_events_are_asked_again(monkeypa
         "flood": {"main": ["IN"], "also": ["BD"]},
         "quake": {"main": ["JP"], "also": []},
     }
+
+
+def test_what_set_a_war_off_is_its_cause_and_not_a_part_of_it(graph):
+    g = graph(
+        [event("war", 2001.67), event("attack", 2001.69, part_of="war"), event("battle", 2003.0, part_of="war")],
+        [link("attack", "war"), link("battle", "war")],
+    )
+    assert g.whole_of("attack") is None
+    assert g.whole_of("battle") == "war"
+    assert ("attack", "war") in finalize.merge_links(g)

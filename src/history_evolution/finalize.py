@@ -14,6 +14,7 @@ from .borders import affected_states, write_borders
 from .colours import colours, owed
 from .config import (
     CAMPAIGN_CUTOFF,
+    CAMPAIGN_RANK,
     CLASS_OF,
     CRAWL_CUTOFF,
     FIRST_YEAR,
@@ -34,6 +35,9 @@ PER_FILE = 60  # events in each file of details
 VALUE = {"minor": 1, "mid": 2, "major": 3}
 NAME = {v: k for k, v in VALUE.items()}
 WEIGHT_RUNS = 1  # like SCORE_RUNS
+# The weight a link probably has, going by its strength, until it is weighed.
+ROUGH = {"minor": 0.1, "mid": 0.3, "major": 0.65}
+SPARE = 1.35  # candidates per event on the page
 NEARBY = 120
 
 
@@ -91,11 +95,29 @@ def around(g: Graph, title: str, value: dict[str, float], order: tuple[str, ...]
     return tuple(order[i] for i in sorted(set(picked)))
 
 
-def deserves_bubble(g: Graph, title: str, value: dict[str, float]) -> bool:
-    """Not just one more campaign of a war that is already there, unless it is big by itself."""
-    e = g.events[title]
-    campaign = e["kind"] == "war" and g.whole_of(title) in value
-    return not campaign or e["impact"] >= CAMPAIGN_CUTOFF
+def ranking(g: Graph, titles: set[str], value: dict[str, float], target: int) -> list[str]:
+    """Who gets on the page first. `value` counts consequences too, see `standing`.
+
+    There are three ways in, and an event's best place in them counts: how large a share of humanity
+    it affected, how much it led to, and how hard it struck. With the first alone a book or an
+    assassination never gets in, with the second alone nothing recent does, and without the third
+    the genocide of a small people is missing.
+    """
+    own = {t: g.events[t]["impact"] for t in titles}
+    led = {t: value[t] - own[t] for t in titles}
+    hard = {t: own[t] * g.events[t]["intensity"] for t in titles}
+
+    def places(by: dict[str, float], among: set[str]) -> dict[str, int]:
+        return {t: i for i, t in enumerate(sorted(among, key=lambda t: (-by[t], t)))}
+
+    consequential = places(led, titles)
+    among = {
+        t for t in titles
+        if g.events[t]["kind"] != "war" or g.whole_of(t) not in value
+        or own[t] >= CAMPAIGN_CUTOFF or consequential[t] < target / CAMPAIGN_RANK
+    }  # fmt: skip
+    lists = [places(by, among) for by in (own, led, hard)]
+    return sorted(among, key=lambda t: (min(x[t] for x in lists), sum(x[t] for x in lists), t))
 
 
 def merge_links(g: Graph) -> dict[tuple[str, str], dict]:
@@ -239,13 +261,28 @@ def standing(g: Graph, links: list[dict]) -> dict[str, float]:
     return {t: v + INHERIT_MOST * (total.get(t, v) - v) for t, v in own.items()}
 
 
+def candidates(g: Graph, target: int) -> set[str]:
+    """The events with a real chance of ending up on the page.
+
+    Judged from the links of the crawl, before they are checked and weighed. Asking about every event
+    explored would cost several times as much for the same page.
+    """
+    links = [
+        {"parent": a, "child": b, "weight": ROUGH[NAME[m["best"]]]}
+        for (a, b), m in merge_links(g).items()
+        if g.events[a]["status"] == g.events[b]["status"] == "in"
+    ]
+    value = standing(g, links)
+    return set(ranking(g, set(value), value, target)[: round(target * SPARE)])
+
+
 def finalize(target: int = TARGET_EVENTS) -> dict:
     g = Graph()
     g.score(g.unscored())
     # Only events that could end up on the page: by themselves, or for what they set off.
     g.tidy(g.worth_asking())
     value = g.importance()
-    worthy = by_date(g, {t for t in g.worth_asking() if deserves_bubble(g, t, value)})
+    worthy = by_date(g, candidates(g, target))
     connect(g, [(t, around(g, t, value, worthy)) for t in worthy])
     known = set(worthy)
     claims = {pair: m for pair, m in merge_links(g).items() if known.issuperset(pair)}
@@ -257,9 +294,7 @@ def finalize(target: int = TARGET_EVENTS) -> dict:
     tried: set[str] = set()
     while True:
         value = standing(g, links)
-        ranked = sorted(
-            (t for t in value if deserves_bubble(g, t, value)), key=lambda t: (-value[t], t)
-        )
+        ranked = ranking(g, known, value, target)
         new = sorted(t for t in ranked[:LOOKED_UP] if t not in tried)
         if not new:
             break
@@ -276,7 +311,7 @@ def finalize(target: int = TARGET_EVENTS) -> dict:
         claims |= fresh
         links = weigh(g, checked)
     kept = ranked[:target]
-    print(f"  {len(ranked)} big enough, {len(kept)} kept, down to {value[kept[-1]]:.3f}%")
+    print(f"  {len(ranked)} big enough, {len(kept)} kept, the last is {kept[-1]}")
     return publish(g, kept, links, value)
 
 

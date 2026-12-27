@@ -15,7 +15,7 @@ Understand all of history from one picture. It is the counterpart of the music e
 - **Causes have weights.** The weight of a cause is how much less likely the event would have been without it.
 - **History through one lens.** One type of event can be looked at alone, to follow wars, laws or inventions across the period. So can one region or one country, and the two combine: laws in India, wars in Africa.
 - **Built on a subscription.** Claude does the work from the command line, within the limits of a normal subscription.
-- **Start small, then all of it.** A first version covered 1890–1950 with about 150 events. This one goes from the first farmers to today, with about 4,000.
+- **Start small, then all of it.** A first version covered 1890–1950 with about 150 events. This one goes from the first farmers to today, with about 6,000.
 
 ## The choices made along the way
 
@@ -43,7 +43,9 @@ An election in one country can embolden people in another. Did the election of D
 Genres run out; events do not, because there is always a smaller one. "Until nothing new" therefore means "until nothing new is big enough". A small event still gets in when it was a major cause of a big one, as with the assassination of Franz Ferdinand. That inherited importance fades with every step back, so the search ends.
 
 ### A part is not a consequence
-A battle belongs to its war; the war did not cause it in the sense meant here. Parts are kept apart from causes. They get their own bubble only if they are big enough by themselves, and are otherwise listed inside the larger event. Military campaigns face a higher bar still, or the two world wars would fill the picture with their own pieces.
+A battle belongs to its war; the war did not cause it in the sense meant here. Parts are kept apart from causes. They get their own bubble only if they are big enough by themselves, and are otherwise listed inside the larger event. Military campaigns face a higher bar still, or the two world wars would fill the picture with their own pieces. A battle that led to a lot, such as Stalingrad or the fall of Constantinople, gets its place that way. What set a war off is its cause, even when it was also its first act : the July Crisis, or the September 11 attacks.
+
+There are three ways onto the page : the share of humanity an event affected, how much it led to, and how hard it struck. With the first alone, a book never gets in. With the second alone, nothing recent does, since it has not had time to lead to much. Without the third, the genocide of a small people is missing. Bubbles keep their true size whichever way they came in.
 
 ### A wrong link is worse than a missing one
 A link is trusted when both events name each other. When only one does, it is questioned separately and dropped if few historians would defend it. Every link carries a sentence saying how the one led to the other.
@@ -84,7 +86,7 @@ As in the music graph, colour depends on where an event comes from. The rule is 
 The first version coloured events by type, with only three types. That said little about how history connects, and "change" covered too much. There are now eleven types, each with its own icon: war, uprising, repression, rule and elections, treaty and new state, law and reform, economy, famine and disease and disaster, invention, ideas and books and systems, society and movements.
 
 ### Zooming in goes deeper
-Four thousand names do not fit on a screen. From afar only the biggest events are more than dots, and the smaller ones appear with their names as you zoom in, like towns on a map. Recent centuries get more room than ancient ones, because far more is known about them.
+Six thousand names do not fit on a screen. From afar only the biggest events are more than dots, and the smaller ones appear with their names as you zoom in, like towns on a map. Recent centuries get more room than ancient ones, because far more is known about them.
 
 ### A lens redraws the picture
 Fading everything but the inventions would leave a few bubbles on an empty page. Looking at one type or one place redraws the picture around it, and sizes are compared within the view. Colours stay the same as in the full view.

@@ -1,6 +1,6 @@
 # History evolution
 
-A causal graph of the events that changed the most lives. It covers everything from the first farmers to today with about 4,000 events: zoom in to see the smaller ones. The reasoning behind it is in [PHILOSOPHY.md](PHILOSOPHY.md).
+A causal graph of the events that changed the most lives. It covers everything from the first farmers to today with about 6,000 events: zoom in to see the smaller ones. The reasoning behind it is in [PHILOSOPHY.md](PHILOSOPHY.md).
 
 ## Look at it
 
