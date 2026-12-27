@@ -46,8 +46,10 @@ Time runs left to right, and each world region has its own band, so the vertical
 ### The cheap model does the bulk, a stronger one checks the top
 Haiku finds, scores and links everything, and gives each score three times so that the middle one counts. Sonnet re-scores the biggest events, where a mistake would show most.
 
-### Three colours only
-Conflict, disaster and change. More colours would be hard to tell apart when any two bubbles can touch; the exact type is given in words.
+### Colour is lineage, icons are types
+As in the music graph, colour depends on where an event comes from. Each event follows its strongest cause, that one follows its own, and so on back to a first event. Each of these families gets its own part of the colour wheel, and every branch its own shade, so related events look related. Events linked to nothing are grey.
+
+The first version coloured events by type, with only three types. That said little about how history connects, and "change" covered too much. There are now ten types, each with its own icon: war, uprising, repression, rule and occupation, treaty and new state, law and reform, economy, famine and disease and disaster, invention, ideas and movements.
 
 ## What to keep in mind when reading it
 
@@ -56,5 +58,6 @@ Conflict, disaster and change. More colours would be hard to tell apart when any
 - **Small peoples weigh little.** Sizing by share of humanity favours China, India, Russia and the world wars. An atrocity that destroyed a small people can fall below the cutoff. That follows from the choice of measure and says nothing about how grave it was.
 - **What builds up slowly is hard to see.** Colonial rule or the spread of schooling has no single date, so it shows less than a war does. Events that began before the period are left out even when they went on into it.
 - **Causes are simplified.** Historians argue about most of these links; the graph shows the widely accepted ones.
+- **A colour shows one line of descent.** Most events have several causes, and the colour follows only the strongest. The lines show the others.
 - **Old borders are approximate.** Colonies are often grouped, some states are missing in some years, and peoples without a state do not appear.
 - **Coverage follows what is written in English.** Asking region by region reduces that bias without removing it.

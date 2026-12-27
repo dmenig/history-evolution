@@ -3,8 +3,9 @@ const { events, regions, first, last } = window.HISTORY;
 const byId = new Map(events.map(e => [e.id, e]));
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const css = getComputedStyle(document.documentElement);
-const color = Object.fromEntries(['conflict', 'disaster', 'change'].map(g => [g, css.getPropertyValue('--' + g).trim()]));
+const CLASSES = { war: 'War', uprising: 'Uprising', repression: 'Repression', rule: 'Rule and occupation', treaty: 'Treaty and new state', law: 'Law and reform',
+  economy: 'Economy', calamity: 'Famine, disease, disaster', invention: 'Invention', ideas: 'Ideas and movements' };
+const icon = c => `<svg class="icon" aria-hidden="true"><use href="#i-${c}"/></svg>`;
 const narrow = () => matchMedia('(max-width:760px)').matches;
 const touch = matchMedia('(hover:none)').matches;
 const FORCE = { major: 'decisive', mid: 'strong', minor: 'contributing' };
@@ -26,9 +27,37 @@ $('period').textContent = `${first}–${last}`;
 $('hint').textContent = `${events.length} events. ${touch ? 'Tap' : 'Hover or click'} one for its causes and consequences.`;
 $('names').innerHTML = [...events].sort((a, b) => b.impact - a.impact).map(e => `<option value="${esc(e.name)}">`).join('');
 
+// ---------- lineage colours ----------
+// Every event follows its strongest cause, which makes a family tree. Each root gets a slice of
+// the colour wheel by the size of its family, and each branch splits the slice it is given.
+{
+  const force = { minor: 1, mid: 2, major: 3 };
+  for (const e of [...events].sort((a, b) => a.t0 - b.t0)) {
+    e.branches = [];
+    const best = [...e.parents].sort((a, b) => force[b.strength] - force[a.strength] || b.both - a.both || byId.get(b.id).t0 - byId.get(a.id).t0);
+    for (const p of best) {
+      let up = byId.get(p.id);
+      while (up && up !== e) up = up.main; // events of the same year could otherwise loop
+      if (!up) { e.main = byId.get(p.id); break; }
+    }
+  }
+  for (const e of events) if (e.main) e.main.branches.push(e);
+  const size = e => e.size ??= 1 + d3.sum(e.branches, size);
+  const paint = (e, from, to) => {
+    e.color = `oklch(0.75 0.135 ${((from + to) / 2).toFixed(1)})`;
+    const total = d3.sum(e.branches, b => size(b) ** 0.7), wide = to - from;
+    for (const b of e.branches) { const next = from + wide * size(b) ** 0.7 / total; paint(b, from, next); from = next; }
+  };
+  const roots = events.filter(e => !e.main), families = roots.filter(e => e.branches.length), all = d3.sum(families, e => size(e) ** 0.6);
+  let at = 20;
+  for (const e of families) { const wide = 360 * size(e) ** 0.6 / all; paint(e, at + wide * 0.06, at + wide * 0.94); at += wide; }
+  for (const e of roots) if (!e.branches.length) e.color = events.some(o => o.parents.some(p => p.id === e.id)) || e.parents.length ? 'oklch(0.8 0.02 250)' : 'oklch(0.68 0 0)';
+}
+const chain = e => { const up = []; for (let o = e.main; o; o = o.main) up.unshift(o); return up; };
+
 // ---------- layout ----------
 const svg = d3.select('#chart'), view = svg.append('g');
-const gBand = view.append('g'), gLink = view.append('g'), gSpan = view.append('g'), gNode = view.append('g'), gLabel = view.append('g');
+const gBand = view.append('g'), gLink = view.append('g'), gSpan = view.append('g'), gNode = view.append('g'), gIcon = view.append('g'), gLabel = view.append('g');
 const gGrid = svg.insert('g', 'g'), gAxis = svg.append('g'), gNames = svg.append('g');
 const defs = svg.append('defs');
 defs.append('marker').attr('id', 'tip').attr('viewBox', '0 0 8 8').attr('refX', 7).attr('refY', 4)
@@ -36,7 +65,7 @@ defs.append('marker').attr('id', 'tip').attr('viewBox', '0 0 8 8').attr('refX', 
   .append('path').attr('d', 'M0,0L8,4L0,8z').attr('fill', '#eceef0');
 
 const LEFT = 215; // room for the region names
-const links = events.flatMap(e => e.parents.map(p => ({ s: byId.get(p.id), t: e, strength: p.strength })));
+const links = events.flatMap(e => e.parents.map(p => ({ s: byId.get(p.id), t: e, strength: p.strength, main: e.main && e.main.id === p.id })));
 let W, H, worldW, worldH, x, bands, k = 1, T = d3.zoomIdentity, fitK = 1;
 
 function timeScale() {
@@ -90,7 +119,7 @@ const curve = l => {
 function draw() {
   gBand.selectAll('rect').data(bands).join('rect').attr('class', 'band').attr('x', -worldW).attr('width', worldW * 3)
     .attr('y', b => b.y0).attr('height', b => b.y1 - b.y0).attr('fill-opacity', (b, i) => i % 2 ? 0 : 0.028);
-  gLink.selectAll('path').data(links).join('path').attr('class', 'link').attr('d', curve)
+  gLink.selectAll('path').data(links).join('path').attr('class', l => l.main ? 'link main' : 'link').attr('d', curve).style('stroke', l => l.main ? l.t.color : 'var(--ink)')
     .attr('stroke-width', l => ({ major: 1.8, mid: 1.2, minor: 0.8 })[l.strength]);
   gNode.selectAll('g').data([...events].sort((a, b) => b.r - a.r), e => e.id).join(enter => {
     const g = enter.append('g').attr('class', 'node');
@@ -99,7 +128,7 @@ function draw() {
       .on('pointerenter', (ev, e) => ev.pointerType === 'mouse' && hover(e, ev))
       .on('pointerleave', () => hover(null));
   }).attr('transform', e => `translate(${e.x},${e.y})`)
-    .select('circle').attr('r', e => e.r).attr('fill', e => color[e.group]);
+    .select('circle').attr('r', e => e.r).style('fill', e => e.color);
 }
 
 // ---------- axis and labels ----------
@@ -116,22 +145,27 @@ function axis() {
     .style('paint-order', 'stroke').attr('stroke', '#15171a').attr('stroke-width', 4);
 }
 
-const hidden = new Set();
+const only = new Set(); // classes to show; empty means all
+const shown = e => !only.size || only.has(e.class);
 let chosen = null, over = null, lit = new Set();
 function labels() {
   const size = 13 / k, pad = 5 / k, taken = [];
   const focus = byId.get(over || chosen);
   // Region names sit over the left edge: keep event names clear of them.
   for (const b of bands) { const y0 = T.invertY(Math.max(T.applyY(b.y0) + 18, 18)); taken.push([T.invertX(6), y0 - size, T.invertX(20 + b.name.length * 7.4), y0 + pad]); }
-  const order = [...events].filter(e => !hidden.has(e.group)).sort((a, b) => (b === focus) - (a === focus) || lit.has(b.id) - lit.has(a.id) || b.r - a.r);
+  const order = [...events].filter(e => shown(e) || lit.has(e.id)).sort((a, b) => (b === focus) - (a === focus) || lit.has(b.id) - lit.has(a.id) || b.r - a.r);
   const solid = focus ? order.filter(e => lit.has(e.id)) : order;
-  const show = [];
+  const show = [], icons = [];
+  for (const e of events) e.named = false;
   for (const e of order) {
     if (focus && !lit.has(e.id)) break;
     if (!focus && e.r * k < 6) continue;
-    const lines = wrap(e.name, e.r * 1.75 / (size * 0.54)), h = size * 1.12;
+    const lines = wrap(e.name, e.r * 1.62 / (size * 0.54)), h = size * 1.12;
     if (lines && lines.length * h < e.r * 1.5) {
-      lines.forEach((text, i) => show.push({ e, text, key: e.id + i, cx: e.x, cy: e.y + size * 0.35 + (i - (lines.length - 1) / 2) * h, inside: true }));
+      const mark = lines.length * h + size * 1.5 < e.r * 1.55 ? size * 1.45 : 0; // room for the icon above the name?
+      if (mark) icons.push({ e, s: mark, x: e.x, y: e.y - lines.length * h / 2 - size * 0.1 });
+      lines.forEach((text, i) => show.push({ e, text, key: e.id + i, cx: e.x, cy: e.y + mark / 2 + size * 0.35 + (i - (lines.length - 1) / 2) * h, inside: true }));
+      e.named = true;
       continue;
     }
     const w = e.name.length * size * 0.56;
@@ -149,9 +183,12 @@ function labels() {
     taken.push([cx - w / 2 - pad, cy - size, cx + w / 2 + pad, cy + pad]);
     show.push({ e, text: e.name, key: e.id, cx, cy });
   }
-  gLabel.selectAll('text').data(show, d => d.key).join('text').attr('class', d => 'label' + (lit.has(d.e.id) ? ' lit' : ''))
-    .attr('x', d => d.cx).attr('y', d => d.cy).attr('font-size', size).attr('stroke-width', d => d.inside ? 0 : 3.5 / k)
-    .attr('fill', d => d.inside ? '#fff' : null).text(d => d.text);
+  gLabel.selectAll('text').data(show, d => d.key).join('text').attr('class', d => 'label' + (d.inside ? ' in' : '') + (lit.has(d.e.id) ? ' lit' : ''))
+    .attr('x', d => d.cx).attr('y', d => d.cy).attr('font-size', size).attr('stroke-width', 3.5 / k).text(d => d.text);
+  for (const e of events) if (!e.named && e.r * k >= 6.5) icons.push({ e, s: Math.min(e.r * 1.25, 24 / k), x: e.x, y: e.y });
+  gIcon.selectAll('use').data(icons, d => d.e.id).join('use').attr('href', d => '#i-' + d.e.class)
+    .attr('class', d => 'glyph' + (lit.has(d.e.id) ? ' lit' : '') + (shown(d.e) || lit.has(d.e.id) ? '' : ' dim'))
+    .attr('x', d => d.x - d.s / 2).attr('y', d => d.y - d.s / 2).attr('width', d => d.s).attr('height', d => d.s);
 }
 // Break a name into lines of at most `room` characters; null when a word alone is too long.
 function wrap(name, room) {
@@ -169,11 +206,11 @@ function relight() {
   const focus = byId.get(over || chosen);
   lit = new Set(focus ? [focus.id, ...focus.parents.map(p => p.id), ...focus.children.map(c => c.id)] : []);
   view.classed('busy', !!focus);
-  gNode.selectAll('g').classed('lit', e => lit.has(e.id)).classed('on', e => focus === e).classed('off', e => hidden.has(e.group) && !lit.has(e.id));
+  gNode.selectAll('g').classed('lit', e => lit.has(e.id)).classed('on', e => focus === e).classed('dim', e => !shown(e) && !lit.has(e.id));
   gLink.selectAll('path').classed('lit', l => focus && (l.s === focus || l.t === focus)).attr('marker-end', l => focus && (l.s === focus || l.t === focus) ? 'url(#tip)' : null)
-    .attr('display', l => (hidden.has(l.s.group) || hidden.has(l.t.group)) && l.s !== focus && l.t !== focus ? 'none' : null);
+    .attr('display', l => !(shown(l.s) && shown(l.t)) && l.s !== focus && l.t !== focus ? 'none' : null);
   // How long it lasted, as a line along the time axis.
-  gSpan.selectAll('line').data(focus && focus.t1 - focus.t0 > 0.3 ? [focus] : []).join('line').attr('class', 'span').attr('stroke', e => color[e.group])
+  gSpan.selectAll('line').data(focus && focus.t1 - focus.t0 > 0.3 ? [focus] : []).join('line').attr('class', 'span').style('stroke', e => e.color)
     .attr('x1', e => e.x).attr('x2', e => Math.max(e.x, x(Math.min(e.t1, last + 1)))).attr('y1', e => e.y).attr('y2', e => e.y);
   labels();
 }
@@ -215,7 +252,7 @@ function drawMap(el, e, w, close) {
     if (proj.scale() > most) { const c = d3.geoCentroid(shape); proj.scale(most).translate([0, 0]); const [a, b] = proj(c); proj.translate([w / 2 - a, h / 2 - b]); }
     proj.clipExtent([[-5, -5], [w + 5, h + 5]]);
   }
-  const path = d3.geoPath(proj), fill = color[e.group];
+  const path = d3.geoPath(proj), fill = e.color;
   const one = (s, a) => `<path d="${path(all[s]) || ''}" fill="${fill}" fill-opacity="${a}" stroke="#15171a" stroke-width=".7"><title>${esc(s)}</title></path>`;
   el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Map of ${e.map.year}: ${esc(touched.join(', '))}"><path d="${path(BORDERS.land)}" fill="#3a3f46"/>` +
     (close ? Object.keys(all).filter(s => !touched.includes(s)).map(s => `<path d="${path(all[s]) || ''}" fill="#3a3f46" stroke="#15171a" stroke-width=".7"><title>${esc(s)}</title></path>`).join('') : '') +
@@ -235,7 +272,8 @@ function select(id) {
   p.style.display = e ? 'block' : 'none';
   if (e) {
     p.innerHTML = `<button class="x" aria-label="Close">×</button><h2 style="padding-right:36px">${esc(e.name)}</h2>
-      <div class="meta">${dates(e)} · ${esc(e.kind)} · ${esc(e.region)}</div><p>${esc(e.description)}</p>
+      <div class="meta">${icon(e.class)} ${dates(e)} · ${esc(e.kind)} · ${esc(e.region)}</div><p>${esc(e.description)}</p>
+      ${e.main ? `<p class="chain">Traced back: ${chain(e).map(o => `<button data-id="${esc(o.id)}" style="color:${o.color}">${esc(o.name)}</button>`).join(' → ')} → ${esc(e.name)}</p>` : ''}
       <div class="facts"><div><b>${pct(e.impact)}</b><span>of humanity, people × intensity</span></div>
       <div><b>${people(e.people)}</b><span>directly affected</span></div>
       <div><b>${Math.round(e.intensity)}/100</b><span>${feel(e.intensity)}</span></div></div>
@@ -280,15 +318,18 @@ function fit() {
   const z = narrow() ? (H - 32) / worldH : fitK;
   svg.call(zoom.transform, d3.zoomIdentity.translate(narrow() ? 0 : (W - worldW * z) / 2, 0).scale(z));
 }
-document.querySelectorAll('[data-group]').forEach(b => b.onclick = () => {
-  const g = b.dataset.group, off = !hidden.has(g);
-  off ? hidden.add(g) : hidden.delete(g);
-  b.setAttribute('aria-pressed', !off); relight();
+$('classes').innerHTML = Object.entries(CLASSES).map(([c, name]) => `<button data-class="${c}" aria-pressed="false">${icon(c)}${name}</button>`).join('');
+$('classes').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-class]'); if (!b) return;
+  only.has(b.dataset.class) ? only.delete(b.dataset.class) : only.add(b.dataset.class);
+  b.setAttribute('aria-pressed', only.has(b.dataset.class));
+  $('classes').classList.toggle('filtered', only.size > 0);
+  relight();
 });
 function toggle(button, box) { $(button).onclick = () => { const on = $(box).style.display !== 'block'; $(box).style.display = on ? 'block' : 'none'; $(button).setAttribute('aria-pressed', on); }; }
 toggle('helpbtn', 'help'); toggle('listbtn', 'list');
-$('list').innerHTML = `<table><thead><tr><th>Event</th><th>Began</th><th>Region</th><th>Share of humanity</th><th>People affected</th></tr></thead><tbody>${[...events].sort((a, b) => b.impact - a.impact)
-  .map(e => `<tr><td><button data-id="${esc(e.id)}"><i class="dot" style="background:${color[e.group]}"></i>${esc(e.name)}</button></td><td>${Math.floor(e.t0)}</td><td>${esc(e.region)}</td><td>${pct(e.impact)}</td><td>${people(e.people)}</td></tr>`).join('')}</tbody></table>`;
+$('list').innerHTML = `<table><thead><tr><th>Event</th><th>Type</th><th>Began</th><th>Region</th><th>Share of humanity</th><th>People affected</th></tr></thead><tbody>${[...events].sort((a, b) => b.impact - a.impact)
+  .map(e => `<tr><td><button data-id="${esc(e.id)}"><i class="dot" style="background:${e.color}"></i>${esc(e.name)}</button></td><td>${CLASSES[e.class]}</td><td>${Math.floor(e.t0)}</td><td>${esc(e.region)}</td><td>${pct(e.impact)}</td><td>${people(e.people)}</td></tr>`).join('')}</tbody></table>`;
 $('list').addEventListener('click', ev => { const b = ev.target.closest('[data-id]'); if (b) { $('listbtn').click(); select(b.dataset.id); } });
 $('search').addEventListener('change', ev => {
   const q = ev.target.value.trim().toLowerCase(); if (!q) return;

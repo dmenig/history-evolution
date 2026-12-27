@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <title>History evolution</title>
-<meta name="claude:search" content="An interactive timeline of the events that changed the most lives, 1890 to 1950: wars, epidemics, famines, inventions, laws and movements, drawn as bubbles sized by share of humanity and linked by cause. Hover an event for its causes, consequences and a map with the borders of that year; click to follow the chain. A dark causal graph of world history, like a family tree of events.">
+<meta name="claude:search" content="An interactive timeline of the events that changed the most lives, 1890 to 1950: wars, epidemics, famines, inventions, laws and movements, drawn as bubbles sized by share of humanity, coloured by lineage and linked by cause. Hover an event for its causes, consequences and a map with the borders of that year; click to follow the chain. A dark causal graph of world history, like a family tree of events.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500&family=Inter:wght@400;500;600&display=swap">
 <style>
 :root{color-scheme:dark;--bg:#15171a;--raise:#1e2125;--line:#34383e;--ink:#eceef0;--soft:#a4aab2;
-  --conflict:#e76624;--disaster:#00a888;--change:#338ced;--sans:Inter,system-ui,"Segoe UI",sans-serif;--serif:Newsreader,Georgia,serif}
+  --sans:Inter,system-ui,"Segoe UI",sans-serif;--serif:Newsreader,Georgia,serif}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans);display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans);display:grid;grid-template-rows:auto auto minmax(0,1fr);overflow:hidden}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
@@ -22,8 +22,15 @@ header p{margin:0;color:var(--soft);font-size:13px;flex:1 1 220px}
 .tools button,.tools input{height:38px;border:1px solid var(--line);border-radius:6px;background:var(--raise);padding:0 12px}
 .tools input{width:190px;font-size:16px}
 .tools button[aria-pressed=false]{color:var(--soft);background:none}
-.tools button[aria-pressed=false] i{opacity:.3}
 i.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:7px}
+#classes{display:flex;gap:4px;padding:5px 16px;border-bottom:1px solid var(--line);overflow-x:auto}
+#classes button{flex:none;display:flex;align-items:center;gap:6px;height:32px;padding:0 9px;border:1px solid transparent;border-radius:6px;background:none;font-size:13px;color:var(--ink)}
+#classes button:hover{background:var(--raise)}
+#classes button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.filtered button[aria-pressed=false]{color:var(--soft)!important}
+.icon{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.glyph{fill:none;stroke:#15171a;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.busy .glyph:not(.lit),.glyph.dim{opacity:.13}
 main{position:relative;overflow:hidden}
 #chart{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 .band{fill:#fff}.bandname{fill:var(--soft);font-size:13px;font-weight:500}
@@ -32,12 +39,13 @@ main{position:relative;overflow:hidden}
 .node circle{stroke:var(--bg);stroke-width:1.5;fill-opacity:.88;vector-effect:non-scaling-stroke}
 .node.on circle{stroke:var(--ink);stroke-width:2.5;fill-opacity:1}
 .busy .node:not(.lit){opacity:.13}
-.node.off{display:none}
-.link{fill:none;stroke:var(--ink);stroke-opacity:.09;vector-effect:non-scaling-stroke}
-.busy .link{stroke-opacity:.03}
+.node.dim{opacity:.1}
+.link{fill:none;stroke-opacity:.09;vector-effect:non-scaling-stroke}
+.link.main{stroke-opacity:.42}.busy .link{stroke-opacity:.05}
 .link.lit{stroke-opacity:.85}
 .span{stroke-width:3;stroke-linecap:round;vector-effect:non-scaling-stroke;pointer-events:none}
 .label{fill:var(--ink);text-anchor:middle;font-weight:500;pointer-events:none;paint-order:stroke;stroke:var(--bg);stroke-linejoin:round}
+.label.in{fill:#15171a;font-weight:600;stroke:none}
 .busy .label:not(.lit){opacity:0}
 #card{position:absolute;left:0;top:12px;width:320px;background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:12px 14px;pointer-events:none;display:none;box-shadow:0 10px 30px #0009;font-size:13px;line-height:1.42}
 #card h2{font-size:19px}
@@ -45,6 +53,8 @@ main{position:relative;overflow:hidden}
 #card dt{color:var(--soft)}#card dd{margin:0}
 #card .map{margin-top:8px}
 h2{font:500 26px/1.12 var(--serif);margin:0}
+.chain{font-size:13px;line-height:1.7;color:var(--soft)}
+.chain button{background:none;border:0;padding:0;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;text-align:left}
 .meta{color:var(--soft);font-size:13px;margin:4px 0 8px}
 #panel{position:absolute;right:0;top:0;bottom:0;width:390px;background:var(--raise);border-left:1px solid var(--line);padding:18px 20px 28px;overflow-y:auto;display:none}
 #panel p{margin:8px 0}
@@ -65,38 +75,50 @@ a{color:var(--ink)}
 table{border-collapse:collapse;width:100%;max-width:1000px;font-size:14px}
 th{position:sticky;top:-8px;background:var(--bg);text-align:left;color:var(--soft);font-weight:500}
 th,td{padding:8px 14px 8px 0;border-bottom:1px solid var(--line)}
-td:nth-child(n+4),th:nth-child(n+4){text-align:right;font-variant-numeric:tabular-nums}
+td:nth-child(n+5),th:nth-child(n+5){text-align:right;font-variant-numeric:tabular-nums}
 td button{background:none;border:0;padding:0;text-align:left;font-weight:500}
 td button:hover{text-decoration:underline}
-#help{position:absolute;left:20px;bottom:42px;max-width:400px;background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:14px 16px;font-size:13.5px;display:none}
+#help{position:absolute;left:20px;bottom:42px;max-width:400px;background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:14px 16px;font-size:13.5px;display:none;z-index:2}
 #help p{margin:0 0 8px}#help p:last-child{margin:0}
 @media(max-width:760px){
   header{padding:8px 16px;gap:8px}h1{font-size:22px}header p{display:none}
   .tools button,.tools input{height:44px;padding:0 10px}.tools input{width:100%}
+  #classes{padding:4px 12px}#classes button{height:40px}
   #panel{top:auto;left:0;width:auto;height:58%;border-left:0;border-top:1px solid var(--line);border-radius:14px 14px 0 0}
   #help{left:16px;right:16px}
-  td:nth-child(3),th:nth-child(3),td:nth-child(5),th:nth-child(5){display:none}
+  td:nth-child(2),th:nth-child(2),td:nth-child(4),th:nth-child(4),td:nth-child(6),th:nth-child(6){display:none}
 }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-war" viewBox="0 0 24 24"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5" /> <line x1="13" x2="19" y1="19" y2="13" /> <line x1="16" x2="20" y1="16" y2="20" /> <line x1="19" x2="21" y1="21" y2="19" /> <polyline points="14.5 6.5 18 3 21 3 21 6 17.5 9.5" /> <line x1="5" x2="9" y1="14" y2="18" /> <line x1="7" x2="4" y1="17" y2="20" /> <line x1="3" x2="5" y1="19" y2="21" /></symbol>
+  <symbol id="i-uprising" viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" /> <line x1="4" x2="4" y1="22" y2="15" /></symbol>
+  <symbol id="i-repression" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></symbol>
+  <symbol id="i-rule" viewBox="0 0 24 24"><line x1="3" x2="21" y1="22" y2="22" /> <line x1="6" x2="6" y1="18" y2="11" /> <line x1="10" x2="10" y1="18" y2="11" /> <line x1="14" x2="14" y1="18" y2="11" /> <line x1="18" x2="18" y1="18" y2="11" /> <polygon points="12 2 20 7 4 7" /></symbol>
+  <symbol id="i-treaty" viewBox="0 0 24 24"><path d="m11 17 2 2a1 1 0 1 0 3-3" /> <path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4" /> <path d="m21 3 1 11h-2" /> <path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3" /> <path d="M3 4h8" /></symbol>
+  <symbol id="i-law" viewBox="0 0 24 24"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z" /> <path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z" /> <path d="M7 21h10" /> <path d="M12 3v18" /> <path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2" /></symbol>
+  <symbol id="i-economy" viewBox="0 0 24 24"><circle cx="8" cy="8" r="6" /> <path d="M18.09 10.37A6 6 0 1 1 10.34 18" /> <path d="M7 6h1v4" /> <path d="m16.71 13.88.7.71-2.82 2.82" /></symbol>
+  <symbol id="i-calamity" viewBox="0 0 24 24"><path d="m12.5 17-.5-1-.5 1h1z" /> <path d="M15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1z" /> <circle cx="15" cy="12" r="1" /> <circle cx="9" cy="12" r="1" /></symbol>
+  <symbol id="i-invention" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /> <path d="M9 18h6" /> <path d="M10 22h4" /></symbol>
+  <symbol id="i-ideas" viewBox="0 0 24 24"><path d="m3 11 18-5v12L3 14v-3z" /> <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" /></symbol>
+</svg>
 <header>
   <h1>What changed the most lives, <span id="period"></span></h1>
   <p id="hint"></p>
   <div class="tools">
     <input id="search" type="search" placeholder="Find an event" list="names" aria-label="Find an event"><datalist id="names"></datalist>
-    <button data-group="conflict" aria-pressed="true"><i class="dot" style="background:var(--conflict)"></i>Conflict</button>
-    <button data-group="disaster" aria-pressed="true"><i class="dot" style="background:var(--disaster)"></i>Disaster</button>
-    <button data-group="change" aria-pressed="true"><i class="dot" style="background:var(--change)"></i>Change</button>
     <button id="listbtn" aria-pressed="false">List</button>
     <button id="helpbtn" aria-pressed="false">How to read</button>
   </div>
 </header>
+<nav id="classes" aria-label="Show only some types of event"></nav>
 <main>
   <svg id="chart" role="img" aria-label="Timeline of events linked by cause. The List button gives the same events as a table."></svg>
   <div id="help">
     <p><b>Size</b> is a share of humanity: people directly affected × how hard it hit them, out of everyone alive that year.</p>
     <p><b>Left to right</b> is when it began. Busy years are given more room. <b>Rows</b> are where most of the people affected lived.</p>
+    <p><b>Colour</b> is lineage. Each event takes the colour family of its strongest cause, back to a first event, and every branch gets its own shade. Grey events have no link to another one here. <b>Icons</b> are the type of event.</p>
     <p><b>Lines</b> run from cause to consequence. Small bubbles are there because they set off something big.</p>
     <p>Figures and links are estimates by an AI model (Claude), good for comparing events and not for quoting. Borders: <a href="https://github.com/Seshat-Global-History-Databank/cliopatria">Cliopatria</a>, CC BY 4.0, simplified.</p>
   </div>

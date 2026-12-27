@@ -29,20 +29,24 @@ REGIONS = [
     "Southeast Asia and Pacific",
     "Worldwide",
 ]
-KINDS = {
-    "conflict": ["war", "genocide or repression", "revolution or uprising", "occupation or regime"],
-    "disaster": ["epidemic", "famine", "natural disaster", "economic crisis"],
-    "change": [
-        "invention or discovery",
-        "law or reform",
-        "treaty or new state",
-        "religion or idea",
-        "social movement",
-        "migration",
-        "economic change",
-    ],
+# The kinds the model chooses from, and the class each is shown as.
+CLASS_OF = {
+    "war": "war",
+    "genocide or repression": "repression",
+    "revolution or uprising": "uprising",
+    "occupation or regime": "rule",
+    "epidemic": "calamity",
+    "famine": "calamity",
+    "natural disaster": "calamity",
+    "economic crisis": "economy",
+    "invention or discovery": "invention",
+    "law or reform": "law",
+    "treaty or new state": "treaty",
+    "religion or idea": "ideas",
+    "social movement": "ideas",
+    "migration": "ideas",
+    "economic change": "economy",
 }
-GROUP_OF = {kind: group for group, kinds in KINDS.items() for kind in kinds}
 
 # Mid-year world population, millions (UN and US Census Bureau historical estimates, rounded).
 POPULATION = {1850: 1260, 1900: 1650, 1910: 1750, 1920: 1860, 1930: 2070, 1940: 2300, 1950: 2500}

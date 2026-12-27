@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .config import FIRST_YEAR, KINDS, LAST_YEAR, REGIONS
+from .config import CLASS_OF, FIRST_YEAR, LAST_YEAR, REGIONS
 
 STR, INT, NUM, BOOL = ({"type": t} for t in ("string", "integer", "number", "boolean"))
 STRENGTH = {"enum": ["minor", "mid", "major"]}
@@ -46,7 +46,7 @@ DESCRIBE_SCHEMA = rows(
     label=STR,
     start=STR,
     end=STR,
-    kind={"enum": [k for kinds in KINDS.values() for k in kinds]},
+    kind={"enum": list(CLASS_OF)},
     region={"enum": REGIONS},
     part_of=STR,
     description=STR,

@@ -28,4 +28,4 @@ The period, the number of events and the cutoff are in `src/history_evolution/co
 
 ## Credits
 
-Borders: [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria) (Seshat Global History Databank), CC BY 4.0, simplified. Coastlines: Natural Earth. Event names: Wikipedia.
+Borders: [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria) (Seshat Global History Databank), CC BY 4.0, simplified. Coastlines: Natural Earth. Event names: Wikipedia. Icons: [Lucide](https://lucide.dev), ISC licence.

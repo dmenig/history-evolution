@@ -10,9 +10,9 @@ from . import llm, prompts
 from .borders import affected_states, write_year_files
 from .config import (
     CAMPAIGN_CUTOFF,
+    CLASS_OF,
     CRAWL_CUTOFF,
     FIRST_YEAR,
-    GROUP_OF,
     LAST_YEAR,
     REGIONS,
     TARGET_EVENTS,
@@ -229,7 +229,7 @@ def finalize(target: int = TARGET_EVENTS) -> dict:
                 "t0": e["t0"],
                 "t1": e["t1"],
                 "kind": e["kind"],
-                "group": GROUP_OF[e["kind"]],
+                "class": CLASS_OF[e["kind"]],
                 "region": e["region"],
                 "description": e["description"],
                 "people": e["people"],

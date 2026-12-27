@@ -18,7 +18,6 @@ from . import llm, prompts
 from .config import (
     CRAWL_CUTOFF,
     FIRST_YEAR,
-    GROUP_OF,
     INHERIT,
     LAST_YEAR,
     world_population,
@@ -161,7 +160,6 @@ class Graph:
                     "t0": start,
                     "t1": max(to_year(r["end"], end=True) or start or 0, start or 0),
                     "kind": r["kind"],
-                    "group": GROUP_OF[r["kind"]],
                     "region": r["region"],
                     "part_of": r["part_of"],
                     "description": r["description"],
