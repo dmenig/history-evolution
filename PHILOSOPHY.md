@@ -86,6 +86,8 @@ As in the music graph, colour depends on where an event comes from. The rule is 
 The first version coloured events by type, with only three types. That said little about how history connects, and "change" covered too much. There are now eleven types, each with its own icon: war, uprising, repression, rule and elections, treaty and new state, law and reform, economy, famine and disease and disaster, invention, ideas and books and systems, society and movements.
 
 ### Zooming in goes deeper
+The row for worldwide events sits in the middle, because most links go to or from it.
+
 Six thousand names do not fit on a screen. From afar only the biggest events are more than dots, and the smaller ones appear with their names as you zoom in, like towns on a map. Recent centuries get more room than ancient ones, because far more is known about them.
 
 ### A lens redraws the picture

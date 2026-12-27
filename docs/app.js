@@ -101,12 +101,22 @@ function timeScale() {
   return d3.scaleLinear().domain(used).range(stops.map(s => LEFT + s * (worldW - LEFT - 50))).clamp(true);
 }
 
+// Most links go to or from what happened worldwide, so that row sits in the middle: where the
+// regions above it hold about as much as those below.
+const rows = (() => {
+  const local = regions.filter(r => r !== 'Worldwide');
+  const room = local.map(r => d3.sum(events.filter(e => e.region === r), e => Math.sqrt(e.impact)));
+  const uneven = i => Math.abs(d3.sum(room.slice(0, i)) - d3.sum(room.slice(i)));
+  const at = d3.least(d3.range(local.length + 1), uneven);
+  return [...local.slice(0, at), 'Worldwide', ...local.slice(at)];
+})();
+
 function layout() {
   const box = $('chart').getBoundingClientRect();
   W = box.width; H = box.height;
   worldW = Math.max(W, 1250); worldH = Math.max(H - 34, 760);
   x = timeScale();
-  const present = regions.filter(r => visible.some(e => e.region === r));
+  const present = rows.filter(r => visible.some(e => e.region === r));
   const area = r => d3.sum(visible.filter(e => e.region === r), e => Math.sqrt(weightOf(e)));
   const share = present.map(r => 0.35 * d3.mean(present, area) + area(r)), sum = d3.sum(share);
   let y = 0;
