@@ -39,7 +39,7 @@ main{position:relative;overflow:hidden}
 .node{cursor:pointer}
 .node circle{stroke:var(--bg);stroke-width:1.5;fill-opacity:.88;vector-effect:non-scaling-stroke}
 .node.on circle{stroke:var(--ink);stroke-width:2.5;fill-opacity:1}
-.busy .node:not(.lit){opacity:.13}
+.busy .node:not(.lit){opacity:.13}.held .node:not(.lit){cursor:inherit}
 .link{fill:none;stroke-opacity:.09;vector-effect:non-scaling-stroke}
 .link.main{stroke-opacity:.42}.busy .link{stroke-opacity:.05}
 .link.via{stroke-dasharray:4 5}.link.lit{stroke-opacity:.85}

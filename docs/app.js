@@ -79,7 +79,7 @@ const svg = d3.select('#chart'), view = svg.append('g');
 const gBand = view.append('g'), gLink = view.append('g'), gNode = view.append('g'), gIcon = view.append('g'), gLead = view.append('g'), gLabel = view.append('g');
 const gGrid = svg.insert('g', 'g'), gAxis = svg.append('g'), gNames = svg.append('g');
 const defs = svg.append('defs');
-defs.append('marker').attr('id', 'tip').attr('viewBox', '0 0 8 8').attr('refX', 7).attr('refY', 4)
+defs.append('marker').attr('id', 'tip').attr('viewBox', '0 0 8 8').attr('refX', 4).attr('refY', 4)
   .attr('markerWidth', 7).attr('markerHeight', 7).attr('markerUnits', 'userSpaceOnUse').attr('orient', 'auto')
   .append('path').attr('d', 'M0,0L8,4L0,8z').attr('fill', '#eceef0');
 
@@ -153,7 +153,11 @@ const curve = l => {
   const a = l.s, b = l.t, dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
   const cx = a.x + dx / 2 - dy * 0.12, cy = a.y + dy / 2 + dx * 0.12;
   const u = Math.hypot(cx - a.x, cy - a.y) || 1, v = Math.hypot(b.x - cx, b.y - cy) || 1;
-  return `M${a.x + (cx - a.x) / u * a.r},${a.y + (cy - a.y) / u * a.r}Q${cx},${cy} ${b.x - (b.x - cx) / v * (b.r + 2)},${b.y - (b.y - cy) / v * (b.r + 2)}`;
+  const x0 = a.x + (cx - a.x) / u * a.r, y0 = a.y + (cy - a.y) / u * a.r;
+  const x1 = b.x - (b.x - cx) / v * b.r, y1 = b.y - (b.y - cy) / v * b.r;
+  // Drawn as two halves of the same curve, because an arrow can only sit where two pieces meet.
+  const ax = (x0 + cx) / 2, ay = (y0 + cy) / 2, bx = (cx + x1) / 2, by = (cy + y1) / 2;
+  return `M${x0},${y0}Q${ax},${ay} ${(ax + bx) / 2},${(ay + by) / 2}Q${bx},${by} ${x1},${y1}`;
 };
 
 // Only what can be seen is drawn: bubbles inside the window that are more than a speck.
@@ -162,6 +166,7 @@ let shown = [];
 function draw() {
   const x0 = T.invertX(-40), x1 = T.invertX(W + 40), y0 = T.invertY(-40), y1 = T.invertY(H + 10), small = visible.length < 400 ? 0 : SPECK;
   shown = bySize.filter(e => e.r * k >= small && e.x + e.r > x0 && e.x - e.r < x1 && e.y + e.r > y0 && e.y - e.r < y1).slice(0, MOST);
+  d3.select('#tip').attr('markerWidth', 9 / k).attr('markerHeight', 9 / k); // the same size at any zoom
   const on = new Set(shown);
   for (const e of lit) if (seen.has(e) && !on.has(e)) { on.add(e); shown.push(e); }
   const focus = focused();
@@ -169,12 +174,12 @@ function draw() {
   gBand.selectAll('rect').data(bands).join('rect').attr('class', 'band').attr('x', -worldW).attr('width', worldW * 3)
     .attr('y', b => b.y0).attr('height', b => b.y1 - b.y0).attr('fill-opacity', (b, i) => i % 2 ? 0 : 0.028);
   gLink.selectAll('path').data(drawn, l => l.s.i + '>' + l.t.i).join('path').attr('class', l => 'link' + (l.main ? ' main' : '') + (l.via ? ' via' : '') + (focus && own(l, focus) ? ' lit' : '')).attr('d', curve).style('stroke', l => l.main ? l.t.color : 'var(--ink)')
-    .attr('stroke-width', l => 0.5 + 2 * l.w).attr('marker-end', l => focus && own(l, focus) ? 'url(#tip)' : null);
+    .attr('stroke-width', l => 0.5 + 2 * l.w).attr('marker-mid', l => focus && own(l, focus) ? 'url(#tip)' : null);
   gNode.selectAll('g').data(shown, e => e.i).join(enter => {
     const g = enter.append('g').attr('class', 'node');
     g.append('circle');
-    return g.on('click', (ev, e) => { ev.stopPropagation(); select(e); })
-      .on('pointerenter', (ev, e) => ev.pointerType === 'mouse' && hover(e, ev))
+    return g.on('click', (ev, e) => { ev.stopPropagation(); if (!faded(e)) select(e); })
+      .on('pointerenter', (ev, e) => ev.pointerType === 'mouse' && !faded(e) && e !== chosen && hover(e, ev))
       .on('pointerleave', () => hover(null));
   }).attr('class', e => 'node' + (lit.has(e) ? ' lit' : '') + (e === focus ? ' on' : '')).attr('transform', e => `translate(${e.x},${e.y})`)
     .select('circle').attr('r', e => e.r).style('fill', e => e.color);
@@ -222,7 +227,9 @@ function axis() {
 }
 
 let chosen = null, over = null, lit = new Set();
-const focused = () => over || chosen, own = (l, focus) => l.s === focus || l.t === focus;
+// A click holds the focus until a click on empty space. Meanwhile the unrelated events do not react.
+const faded = e => chosen && !lit.has(e);
+const focused = () => chosen || over, own = (l, focus) => l.s === focus || l.t === focus;
 function labels() {
   const size = 13 / k, pad = 5 / k, taken = [];
   const focus = focused();
@@ -289,7 +296,7 @@ function wrap(name, room) {
 function relight() {
   const focus = focused();
   lit = new Set(focus ? [focus, ...[...focus.parents, ...focus.children].map(l => l.e), ...links.filter(l => own(l, focus)).flatMap(l => [l.s, l.t])] : []);
-  view.classed('busy', !!focus);
+  view.classed('busy', !!focus).classed('held', !!chosen);
   draw(); labels();
 }
 
