@@ -5,6 +5,11 @@ from __future__ import annotations
 FIRST_YEAR, LAST_YEAR = 1890, 1950
 TARGET_EVENTS = 150
 
+# Looking at one class only leaves room to go deeper: each class is filled up to this many events,
+# as long as they reach the floor (in percent of humanity, like the cutoffs below).
+LENS_EVENTS = 40
+LENS_FLOOR = 0.005
+
 # Share of humanity, in percent: people affected x intensity / people alive.
 # The crawl explores everything above CRAWL_CUTOFF; finalize then keeps the top TARGET_EVENTS.
 CRAWL_CUTOFF = 0.11
@@ -16,6 +21,12 @@ CAMPAIGN_CUTOFF = 0.6
 # A cause inherits this much of the impact of what it caused. "minor" passes on nothing,
 # so importance fades at every step back in time and the crawl always ends.
 INHERIT = {"major": 0.15, "mid": 0.03, "minor": 0.0}
+
+# The published links carry a weight instead: how much less likely the consequence was without
+# this cause, from 0 to 1. A cause then inherits INHERIT_MOST x weight squared, and a link that
+# hardly changed the odds is dropped.
+INHERIT_MOST = 0.15
+MIN_WEIGHT = 0.1
 
 REGIONS = [
     "North America",

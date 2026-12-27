@@ -27,10 +27,9 @@ i.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right
 #classes button{flex:none;display:flex;align-items:center;gap:6px;height:32px;padding:0 9px;border:1px solid transparent;border-radius:6px;background:none;font-size:13px;color:var(--ink)}
 #classes button:hover{background:var(--raise)}
 #classes button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.filtered button[aria-pressed=false]{color:var(--soft)!important}
 .icon{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .glyph{fill:none;stroke:#15171a;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-.busy .glyph:not(.lit),.glyph.dim{opacity:.13}
+.busy .glyph:not(.lit){opacity:.13}
 main{position:relative;overflow:hidden}
 #chart{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 .band{fill:#fff}.bandname{fill:var(--soft);font-size:13px;font-weight:500}
@@ -39,10 +38,9 @@ main{position:relative;overflow:hidden}
 .node circle{stroke:var(--bg);stroke-width:1.5;fill-opacity:.88;vector-effect:non-scaling-stroke}
 .node.on circle{stroke:var(--ink);stroke-width:2.5;fill-opacity:1}
 .busy .node:not(.lit){opacity:.13}
-.node.dim{opacity:.1}
 .link{fill:none;stroke-opacity:.09;vector-effect:non-scaling-stroke}
 .link.main{stroke-opacity:.42}.busy .link{stroke-opacity:.05}
-.link.lit{stroke-opacity:.85}
+.link.via{stroke-dasharray:4 5}.link.lit{stroke-opacity:.85}
 .span{stroke-width:3;stroke-linecap:round;vector-effect:non-scaling-stroke;pointer-events:none}
 .label{fill:var(--ink);text-anchor:middle;font-weight:500;pointer-events:none;paint-order:stroke;stroke:var(--bg);stroke-linejoin:round}
 .label.in{fill:#15171a;font-weight:600;stroke:none}
@@ -65,6 +63,8 @@ h2{font:500 26px/1.12 var(--serif);margin:0}
 .facts span{font-size:13px;line-height:1.3;color:var(--soft);display:block}
 .rel{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:9px 0;line-height:1.4}
 .rel:is(button):hover b{text-decoration:underline}
+.rel .icon{width:14px;height:14px;margin-right:6px;vertical-align:-2px;color:var(--soft)}
+.away button{background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:3px}
 .rel b{font-weight:600}.rel small{font-size:13px;color:var(--soft)}
 .rel em{display:block;font-style:normal;font-size:13.5px;color:#cbd0d5}
 .map svg{display:block;width:100%;height:auto;border-radius:4px;background:#101215}
@@ -104,7 +104,7 @@ td button:hover{text-decoration:underline}
   <symbol id="i-ideas" viewBox="0 0 24 24"><path d="m3 11 18-5v12L3 14v-3z" /> <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" /></symbol>
 </svg>
 <header>
-  <h1>What changed the most lives, <span id="period"></span></h1>
+  <h1 id="title">What changed the most lives</h1>
   <p id="hint"></p>
   <div class="tools">
     <input id="search" type="search" placeholder="Find an event" list="names" aria-label="Find an event"><datalist id="names"></datalist>
@@ -118,8 +118,9 @@ td button:hover{text-decoration:underline}
   <div id="help">
     <p><b>Size</b> is a share of humanity: people directly affected × how hard it hit them, out of everyone alive that year.</p>
     <p><b>Left to right</b> is when it began. Busy years are given more room. <b>Rows</b> are where most of the people affected lived.</p>
-    <p><b>Colour</b> is lineage. Each event takes the colour family of its strongest cause, back to a first event, and every branch gets its own shade. Grey events have no link to another one here. <b>Icons</b> are the type of event.</p>
-    <p><b>Lines</b> run from cause to consequence. Small bubbles are there because they set off something big.</p>
+    <p><b>Colour</b> is lineage: the more one event owes to another, the closer their colours. Grey events have no link to another one here. <b>Icons</b> are the type of event.</p>
+    <p><b>Lines</b> run from cause to consequence, thicker when the cause mattered more. Open an event to see how likely it was to happen anyway without each cause. Small bubbles are there because they set off something big.</p>
+    <p><b>The row of types</b> shows one type alone, with smaller events added. Shift-click to combine several.</p>
     <p>Figures and links are estimates by an AI model (Claude), good for comparing events and not for quoting. Borders: <a href="https://github.com/Seshat-Global-History-Databank/cliopatria">Cliopatria</a>, CC BY 4.0, simplified.</p>
   </div>
   <div id="card"></div>

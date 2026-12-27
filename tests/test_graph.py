@@ -1,7 +1,9 @@
+import numpy as np
 import pytest
 
 from history_evolution import crawl, finalize
-from history_evolution.config import INHERIT, world_population
+from history_evolution.colours import GREY, colours, kinship
+from history_evolution.config import INHERIT, INHERIT_MOST, world_population
 
 
 def event(title, t0, impact=0.0, start=None, part_of="", status="in"):
@@ -114,7 +116,7 @@ def test_merging_duplicates_moves_their_links_and_parts(graph, monkeypatch):
     # Shown in order of date: cause, civil war, revolution.
     answer = {"items": [{"keep": 2, "drop": 3}]}
     monkeypatch.setattr(finalize, "ask", lambda *a, **k: answer)
-    assert finalize.merge_same(g) == {"revolution": "civil war"}
+    assert finalize.merge_same(g, [list(g.events)]) == {"revolution": "civil war"}
     assert "revolution" not in g.events
     assert {(x["parent"], x["child"]) for x in g.links} == {("cause", "civil war")}
     assert g.whole_of("battle") == "civil war"
@@ -133,3 +135,77 @@ def test_a_campaign_needs_more_weight_than_an_event_of_its_own(graph):
     value = g.importance()
     kept = {t for t in value if finalize.deserves_bubble(g, t, value)}
     assert kept == {"war", "great front", "genocide", "flood"}
+
+
+def test_a_settled_event_never_disappears(graph, monkeypatch):
+    g = graph([event("pacific war", 1941.9, 5), event("war in china", 1937.5, 5),
+               event("raid", 1942.0, 0.1)])  # fmt: skip
+    # Shown in order of date: war in china, pacific war, raid.
+    answer = {"items": [{"keep": 1, "drop": 2}, {"keep": 3, "drop": 2}]}
+    monkeypatch.setattr(finalize, "ask", lambda *a, **k: answer)
+    settled = frozenset({"pacific war", "war in china"})
+    assert finalize.merge_same(g, [list(g.events)], settled) == {"raid": "pacific war"}
+
+
+def test_weight_is_how_much_less_likely_it_was_without_the_cause(graph, monkeypatch):
+    g = graph([event("war", 1914.6), event("speech", 1918.0), event("treaty", 1919.5)])
+    links = [link("war", "treaty"), link("speech", "treaty")]
+    runs = {0: (2, 95), 1: (3, 97), 2: (40, 80)}  # speech is listed first, then war
+
+    def ask(prompt, schema, run=0):
+        war, speech = runs[run]
+        return {"items": [{"n": 1, "anyway": speech}, {"n": 2, "anyway": war}]}
+
+    monkeypatch.setattr(finalize, "ask", ask)
+    # The median counts, and a cause that hardly changed the odds is dropped.
+    assert [(x["parent"], x["weight"]) for x in finalize.weigh(g, links)] == [("war", 0.97)]
+
+
+def test_a_weighted_link_passes_importance_on_with_its_square(graph):
+    g = graph([event("war", 1914.6, 10), event("shot", 1914.5), event("plan", 1914.4)])
+    links = [link("shot", "war") | {"weight": 0.5}, link("plan", "war") | {"weight": 1.0}]
+    value = g.importance(links)
+    assert value["plan"] == pytest.approx(10 * INHERIT_MOST)
+    assert value["shot"] == pytest.approx(10 * INHERIT_MOST / 4)
+
+
+def test_a_lens_fills_up_with_the_next_biggest_of_its_class(graph, monkeypatch):
+    monkeypatch.setattr(finalize, "LENS_EVENTS", 2)
+    g = graph(
+        [event(t, 1900.0, i) | {"kind": k}
+         for t, i, k in [("a", 5, "famine"), ("b", 1, "epidemic"), ("c", 0.5, "famine"),
+                         ("d", 0.001, "war"), ("e", 0.2, "war")]]
+    )  # fmt: skip
+    assert finalize.lens_only(g, g.importance(), ["a"]) == ["b", "e"]
+
+
+def test_kinship_multiplies_along_chains_and_reaches_siblings():
+    weights = np.zeros((4, 4))
+    weights[0, 1], weights[1, 2], weights[0, 3] = 0.8, 0.5, 0.6
+    kin = kinship(weights)
+    assert kin[0, 2] == pytest.approx(0.4)
+    assert kin[1, 3] == pytest.approx(0.48)
+
+
+def test_colours_bring_families_together_and_leave_loners_grey():
+    links = [("a", "a1", 0.9), ("a", "a2", 0.9), ("b", "b1", 0.9), ("b", "b2", 0.9)]
+    got = colours(["a", "a1", "a2", "b", "b1", "b2", "alone"], links)
+    assert got["alone"] == GREY
+
+    def spot(t):
+        light, chroma, hue = map(float, got[t][6:-1].split())
+        return np.array([light, *(chroma * np.array([np.cos(h := np.radians(hue)), np.sin(h)]))])
+
+    def gap(s, t):
+        return np.linalg.norm(spot(s) - spot(t))
+
+    assert max(gap("a", "a1"), gap("b", "b2")) < min(gap("a", "b"), gap("a1", "b1")) / 2
+
+
+def test_descent_follows_the_strongest_cause_without_circles(graph):
+    g = graph([event("x", 1930.0), event("y", 1930.0), event("old", 1920.0)])
+    parents = {
+        "x": [{"id": "y", "weight": 0.9}],
+        "y": [{"id": "x", "weight": 0.8}, {"id": "old", "weight": 0.3}],
+    }
+    assert finalize.descent(g, parents, set()) == {"x": "y", "y": "old"}

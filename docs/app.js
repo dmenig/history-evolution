@@ -8,7 +8,6 @@ const CLASSES = { war: 'War', uprising: 'Uprising', repression: 'Repression', ru
 const icon = c => `<svg class="icon" aria-hidden="true"><use href="#i-${c}"/></svg>`;
 const narrow = () => matchMedia('(max-width:760px)').matches;
 const touch = matchMedia('(hover:none)').matches;
-const FORCE = { major: 'decisive', mid: 'strong', minor: 'contributing' };
 
 // ---------- wording ----------
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -23,37 +22,39 @@ const people = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)} billion` : n >= 1e6 ? `$
 const pct = v => v >= 10 ? `${Math.round(v)}%` : v >= 0.01 ? `${+v.toPrecision(2)}%` : 'under 0.01%';
 const feel = i => i >= 60 ? 'loss of home or family' : i >= 35 ? 'livelihood or safety badly hit' : i >= 15 ? 'lasting change in work or rights' : i >= 5 ? 'daily life changed' : 'a light touch';
 
-$('period').textContent = `${first}–${last}`;
-$('hint').textContent = `${events.length} events. ${touch ? 'Tap' : 'Hover or click'} one for its causes and consequences.`;
 $('names').innerHTML = [...events].sort((a, b) => b.impact - a.impact).map(e => `<option value="${esc(e.name)}">`).join('');
 
-// ---------- lineage colours ----------
-// Every event follows its strongest cause, which makes a family tree. Each root gets a slice of
-// the colour wheel by the size of its family, and each branch splits the slice it is given.
-{
-  const force = { minor: 1, mid: 2, major: 3 };
-  for (const e of [...events].sort((a, b) => a.t0 - b.t0)) {
-    e.branches = [];
-    const best = [...e.parents].sort((a, b) => force[b.strength] - force[a.strength] || b.both - a.both || byId.get(b.id).t0 - byId.get(a.id).t0);
-    for (const p of best) {
-      let up = byId.get(p.id);
-      while (up && up !== e) up = up.main; // events of the same year could otherwise loop
-      if (!up) { e.main = byId.get(p.id); break; }
-    }
-  }
-  for (const e of events) if (e.main) e.main.branches.push(e);
-  const size = e => e.size ??= 1 + d3.sum(e.branches, size);
-  const paint = (e, from, to) => {
-    e.color = `oklch(0.75 0.135 ${((from + to) / 2).toFixed(1)})`;
-    const total = d3.sum(e.branches, b => size(b) ** 0.7), wide = to - from;
-    for (const b of e.branches) { const next = from + wide * size(b) ** 0.7 / total; paint(b, from, next); from = next; }
-  };
-  const roots = events.filter(e => !e.main), families = roots.filter(e => e.branches.length), all = d3.sum(families, e => size(e) ** 0.6);
-  let at = 20;
-  for (const e of families) { const wide = 360 * size(e) ** 0.6 / all; paint(e, at + wide * 0.06, at + wide * 0.94); at += wide; }
-  for (const e of roots) if (!e.branches.length) e.color = events.some(o => o.parents.some(p => p.id === e.id)) || e.parents.length ? 'oklch(0.8 0.02 250)' : 'oklch(0.68 0 0)';
-}
+// ---------- lineage ----------
+for (const e of events) e.main = byId.get(e.main); // the strongest cause, which gives the line of descent
 const chain = e => { const up = []; for (let o = e.main; o; o = o.main) up.unshift(o); return up; };
+
+// ---------- what is in view ----------
+// Everything, or a lens: one type of event (or a few), with smaller ones the full view has no room for.
+let lens = new Set(), visible = [], seen = new Set(), links = [];
+function look() {
+  visible = events.filter(e => lens.size ? lens.has(e.class) : !e.extra);
+  seen = new Set(visible);
+  links = visible.flatMap(t => {
+    const found = t.parents.filter(p => seen.has(byId.get(p.id))).map(p => ({ s: byId.get(p.id), t, w: p.weight }));
+    // In a lens, a cause may act through events of other types: follow the chain up to the next
+    // visible event. Its weight is the product of the weights along the way.
+    if (lens.size) {
+      const best = new Map(), climb = (e, w, path) => {
+        for (const p of e.parents) {
+          const o = byId.get(p.id), v = w * p.weight;
+          if (v < 0.25 || o === t || path.includes(o)) continue;
+          if (!seen.has(o)) climb(o, v, [...path, o]);
+          else if (path.length && v > (best.get(o)?.w ?? 0)) best.set(o, { s: o, t, w: v, via: path });
+        }
+      };
+      climb(t, 1, []);
+      found.push(...[...best.values()].filter(l => !found.some(f => f.s === l.s)).sort((a, b) => b.w - a.w).slice(0, 2));
+    }
+    const top = d3.greatest(found, l => l.w);
+    if (top) top.main = true;
+    return found;
+  });
+}
 
 // ---------- layout ----------
 const svg = d3.select('#chart'), view = svg.append('g');
@@ -65,12 +66,11 @@ defs.append('marker').attr('id', 'tip').attr('viewBox', '0 0 8 8').attr('refX', 
   .append('path').attr('d', 'M0,0L8,4L0,8z').attr('fill', '#eceef0');
 
 const LEFT = 215; // room for the region names
-const links = events.flatMap(e => e.parents.map(p => ({ s: byId.get(p.id), t: e, strength: p.strength, main: e.main && e.main.id === p.id })));
 let W, H, worldW, worldH, x, bands, k = 1, T = d3.zoomIdentity, fitK = 1;
 
 function timeScale() {
   // Half even, half by crowding, so busy years get room and quiet ones stay readable.
-  const years = d3.range(first, last + 2), count = d3.rollup(events, v => v.length, e => Math.floor(e.t0));
+  const years = d3.range(first, last + 2), count = d3.rollup(visible, v => v.length, e => Math.floor(e.t0));
   const w = years.slice(0, -1).map(y => 1 + Math.pow(count.get(y) || 0, 0.8) * 0.9), total = d3.sum(w);
   const stops = [0]; w.forEach(v => stops.push(stops.at(-1) + v / total));
   return d3.scaleLinear().domain(years).range(stops.map(s => LEFT + s * (worldW - LEFT - 50))).clamp(true);
@@ -81,26 +81,26 @@ function layout() {
   W = box.width; H = box.height;
   worldW = Math.max(W, 1250); worldH = Math.max(H - 34, 760);
   x = timeScale();
-  const present = regions.filter(r => events.some(e => e.region === r));
-  const area = r => d3.sum(events.filter(e => e.region === r), e => Math.sqrt(e.impact));
+  const present = regions.filter(r => visible.some(e => e.region === r));
+  const area = r => d3.sum(visible.filter(e => e.region === r), e => Math.sqrt(e.impact));
   const share = present.map(r => 0.35 * d3.mean(present, area) + area(r)), sum = d3.sum(share);
   let y = 0;
   bands = present.map((r, i) => { const h = worldH * share[i] / sum, b = { name: r, y0: y, y1: y + h }; y += h; return b; });
   const bandOf = new Map(bands.map(b => [b.name, b]));
-  const scale = Math.sqrt(worldW * worldH * 0.13 / (Math.PI * d3.sum(events, e => e.impact)));
-  for (const e of events) {
+  const scale = Math.sqrt(worldW * worldH * 0.13 / (Math.PI * d3.sum(visible, e => e.impact)));
+  for (const e of visible) {
     const b = bandOf.get(e.region);
-    e.r = Math.max(4, Math.min(scale * Math.sqrt(e.impact), (b.y1 - b.y0) / 2 - 3));
+    e.r = Math.max(lens.size ? 6 : 4, Math.min(scale * Math.sqrt(e.impact), (b.y1 - b.y0) / 2 - 3));
     e.tx = x(e.t0); e.band = b; e.x = e.tx;
     e.y = (b.y0 + b.y1) / 2 + ((d3.randomLcg(e.t0 + e.id.length)() - 0.5) * (b.y1 - b.y0)) * 0.6;
   }
-  const sim = d3.forceSimulation(events).stop()
+  const sim = d3.forceSimulation(visible).stop()
     .force('x', d3.forceX(e => e.tx).strength(0.8))
     .force('y', d3.forceY(e => (e.band.y0 + e.band.y1) / 2).strength(0.03))
     .force('hit', d3.forceCollide(e => e.r + 2).iterations(3));
   for (let i = 0; i < 220; i++) {
     sim.tick();
-    for (const e of events) {
+    for (const e of visible) {
       e.y = Math.max(e.band.y0 + e.r + 2, Math.min(e.band.y1 - e.r - 2, e.y));
       // Bubbles may overlap a little, but never drift away from their date.
       const slack = 5 + e.r * 0.3;
@@ -119,9 +119,9 @@ const curve = l => {
 function draw() {
   gBand.selectAll('rect').data(bands).join('rect').attr('class', 'band').attr('x', -worldW).attr('width', worldW * 3)
     .attr('y', b => b.y0).attr('height', b => b.y1 - b.y0).attr('fill-opacity', (b, i) => i % 2 ? 0 : 0.028);
-  gLink.selectAll('path').data(links).join('path').attr('class', l => l.main ? 'link main' : 'link').attr('d', curve).style('stroke', l => l.main ? l.t.color : 'var(--ink)')
-    .attr('stroke-width', l => ({ major: 1.8, mid: 1.2, minor: 0.8 })[l.strength]);
-  gNode.selectAll('g').data([...events].sort((a, b) => b.r - a.r), e => e.id).join(enter => {
+  gLink.selectAll('path').data(links).join('path').attr('class', l => 'link' + (l.main ? ' main' : '') + (l.via ? ' via' : '')).attr('d', curve).style('stroke', l => l.main ? l.t.color : 'var(--ink)')
+    .attr('stroke-width', l => 0.5 + 2 * l.w);
+  gNode.selectAll('g').data([...visible].sort((a, b) => b.r - a.r), e => e.id).join(enter => {
     const g = enter.append('g').attr('class', 'node');
     g.append('circle');
     return g.on('click', (ev, e) => { ev.stopPropagation(); select(e.id); })
@@ -145,18 +145,16 @@ function axis() {
     .style('paint-order', 'stroke').attr('stroke', '#15171a').attr('stroke-width', 4);
 }
 
-const only = new Set(); // classes to show; empty means all
-const shown = e => !only.size || only.has(e.class);
 let chosen = null, over = null, lit = new Set();
 function labels() {
   const size = 13 / k, pad = 5 / k, taken = [];
   const focus = byId.get(over || chosen);
   // Region names sit over the left edge: keep event names clear of them.
   for (const b of bands) { const y0 = T.invertY(Math.max(T.applyY(b.y0) + 18, 18)); taken.push([T.invertX(6), y0 - size, T.invertX(20 + b.name.length * 7.4), y0 + pad]); }
-  const order = [...events].filter(e => shown(e) || lit.has(e.id)).sort((a, b) => (b === focus) - (a === focus) || lit.has(b.id) - lit.has(a.id) || b.r - a.r);
+  const order = [...visible].sort((a, b) => (b === focus) - (a === focus) || lit.has(b.id) - lit.has(a.id) || b.r - a.r);
   const solid = focus ? order.filter(e => lit.has(e.id)) : order;
   const show = [], icons = [];
-  for (const e of events) e.named = false;
+  for (const e of visible) e.named = false;
   for (const e of order) {
     if (focus && !lit.has(e.id)) break;
     if (!focus && e.r * k < 6) continue;
@@ -185,9 +183,9 @@ function labels() {
   }
   gLabel.selectAll('text').data(show, d => d.key).join('text').attr('class', d => 'label' + (d.inside ? ' in' : '') + (lit.has(d.e.id) ? ' lit' : ''))
     .attr('x', d => d.cx).attr('y', d => d.cy).attr('font-size', size).attr('stroke-width', 3.5 / k).text(d => d.text);
-  for (const e of events) if (!e.named && e.r * k >= 6.5) icons.push({ e, s: Math.min(e.r * 1.25, 24 / k), x: e.x, y: e.y });
+  for (const e of visible) if (!e.named && e.r * k >= 6.5) icons.push({ e, s: Math.min(e.r * 1.25, 24 / k), x: e.x, y: e.y });
   gIcon.selectAll('use').data(icons, d => d.e.id).join('use').attr('href', d => '#i-' + d.e.class)
-    .attr('class', d => 'glyph' + (lit.has(d.e.id) ? ' lit' : '') + (shown(d.e) || lit.has(d.e.id) ? '' : ' dim'))
+    .attr('class', d => 'glyph' + (lit.has(d.e.id) ? ' lit' : ''))
     .attr('x', d => d.x - d.s / 2).attr('y', d => d.y - d.s / 2).attr('width', d => d.s).attr('height', d => d.s);
 }
 // Break a name into lines of at most `room` characters; null when a word alone is too long.
@@ -204,13 +202,13 @@ function wrap(name, room) {
 // ---------- focus ----------
 function relight() {
   const focus = byId.get(over || chosen);
-  lit = new Set(focus ? [focus.id, ...focus.parents.map(p => p.id), ...focus.children.map(c => c.id)] : []);
+  const own = l => l.s === focus || l.t === focus;
+  lit = new Set(focus ? [focus.id, ...[...focus.parents, ...focus.children].map(l => l.id), ...links.filter(own).flatMap(l => [l.s.id, l.t.id])] : []);
   view.classed('busy', !!focus);
-  gNode.selectAll('g').classed('lit', e => lit.has(e.id)).classed('on', e => focus === e).classed('dim', e => !shown(e) && !lit.has(e.id));
-  gLink.selectAll('path').classed('lit', l => focus && (l.s === focus || l.t === focus)).attr('marker-end', l => focus && (l.s === focus || l.t === focus) ? 'url(#tip)' : null)
-    .attr('display', l => !(shown(l.s) && shown(l.t)) && l.s !== focus && l.t !== focus ? 'none' : null);
+  gNode.selectAll('g').classed('lit', e => lit.has(e.id)).classed('on', e => focus === e);
+  gLink.selectAll('path').classed('lit', l => focus && own(l)).attr('marker-end', l => focus && own(l) ? 'url(#tip)' : null);
   // How long it lasted, as a line along the time axis.
-  gSpan.selectAll('line').data(focus && focus.t1 - focus.t0 > 0.3 ? [focus] : []).join('line').attr('class', 'span').style('stroke', e => e.color)
+  gSpan.selectAll('line').data(seen.has(focus) && focus.t1 - focus.t0 > 0.3 ? [focus] : []).join('line').attr('class', 'span').style('stroke', e => e.color)
     .attr('x1', e => e.x).attr('x2', e => Math.max(e.x, x(Math.min(e.t1, last + 1)))).attr('y1', e => e.y).attr('y2', e => e.y);
   labels();
 }
@@ -260,12 +258,13 @@ function drawMap(el, e, w, close) {
 }
 
 // ---------- panel ----------
-const rel = l => {
+const odds = w => { const p = Math.round(100 * (1 - w)); return p < 1 ? 'under 1%' : p + '%'; };
+const rel = without => l => {
   const e = byId.get(l.id);
-  const inner = `<b>${esc(e ? e.name : l.name)}</b> <small>${e ? Math.floor(e.t0) : l.year}${l.strength ? ' · ' + FORCE[l.strength] : ''}</small>${l.why ? `<em>${esc(l.why)}</em>` : ''}`;
+  const inner = `${e ? icon(e.class) : ''}<b>${esc(e ? e.name : l.name)}</b> <small>${e ? Math.floor(e.t0) : l.year}${l.weight ? ` · ${odds(l.weight)} likely without ${without}` : ''}</small>${l.why ? `<em>${esc(l.why)}</em>` : ''}`;
   return e ? `<button class="rel" data-id="${esc(l.id)}">${inner}</button>` : `<div class="rel">${inner}</div>`;
 };
-const section = (title, list) => list.length ? `<h3>${title}</h3>${list.map(rel).join('')}` : '';
+const section = (title, list, without) => list.length ? `<h3>${title}</h3>${list.map(rel(without)).join('')}` : '';
 function select(id) {
   chosen = id; over = null; $('card').style.display = 'none';
   const p = $('panel'), e = byId.get(id);
@@ -273,6 +272,7 @@ function select(id) {
   if (e) {
     p.innerHTML = `<button class="x" aria-label="Close">×</button><h2 style="padding-right:36px">${esc(e.name)}</h2>
       <div class="meta">${icon(e.class)} ${dates(e)} · ${esc(e.kind)} · ${esc(e.region)}</div><p>${esc(e.description)}</p>
+      ${seen.has(e) ? '' : `<p class="away">${lens.size ? 'Not in this view.' : 'Too small for this view.'} <button data-lens="${e.extra ? e.class : ''}">See it in ${e.extra ? CLASSES[e.class].toLowerCase() : 'all events'}</button></p>`}
       ${e.main ? `<p class="chain">Traced back: ${chain(e).map(o => `<button data-id="${esc(o.id)}" style="color:${o.color}">${esc(o.name)}</button>`).join(' → ')} → ${esc(e.name)}</p>` : ''}
       <div class="facts"><div><b>${pct(e.impact)}</b><span>of humanity, people × intensity</span></div>
       <div><b>${people(e.people)}</b><span>directly affected</span></div>
@@ -280,8 +280,8 @@ function select(id) {
       ${e.small ? '<p class="meta">Small by itself. It is here for what it set off.</p>' : ''}
       ${e.map ? `<div class="maphead"><h3 style="margin:0">Where, with the borders of ${e.map.year}</h3><button id="mapzoom">World</button></div><div class="map"></div>
       <p class="meta">Hit hardest: ${states(e.map.main) || 'not singled out'}.${e.map.also.length ? ` Also affected: ${states(e.map.also)}.` : ''}</p>` : ''}
-      ${section('What caused it', e.parents)}${section(`Causes before ${first}`, e.before)}
-      ${section('What it led to', e.children)}${section(`Consequences after ${last}`, e.after)}
+      ${section('What caused it', e.parents, 'that')}${section(`Causes before ${first}`, e.before, 'that')}
+      ${section('What it led to', e.children, 'this')}${section(`Consequences after ${last}`, e.after, 'this')}
       ${e.part_of ? section('Part of', [{ id: e.part_of }]) : ''}${section('Smaller events inside it', e.parts)}
       <p style="margin-top:20px"><a href="https://en.wikipedia.org/wiki/${encodeURIComponent(e.id.replace(/ /g, '_'))}">Read about it on Wikipedia</a></p>`;
     p.scrollTop = 0;
@@ -295,7 +295,8 @@ function select(id) {
 }
 function center(e) {
   // Bring the event and its relatives into the part of the chart the panel leaves free.
-  const set = [...lit].map(i => byId.get(i)), pw = narrow() ? 0 : 390, ph = narrow() ? H * 0.58 : 0;
+  const set = [...lit].map(i => byId.get(i)).filter(n => seen.has(n)), pw = narrow() ? 0 : 390, ph = narrow() ? H * 0.58 : 0;
+  if (!set.length) return;
   const x0 = d3.min(set, n => n.x - n.r), x1 = d3.max(set, n => n.x + n.r), y0 = d3.min(set, n => n.y - n.r), y1 = d3.max(set, n => n.y + n.r);
   const aw = W - pw, ah = H - 30 - ph, z = Math.max(fitK * 0.8, Math.min(2.6, (aw - 150) / (x1 - x0 + 1), (ah - 70) / (y1 - y0 + 1)));
   svg.transition().duration(matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 450)
@@ -303,7 +304,8 @@ function center(e) {
 }
 $('panel').addEventListener('click', ev => {
   if (ev.target.closest('.x')) return select(null);
-  const b = ev.target.closest('[data-id]'); if (b) select(b.dataset.id);
+  const b = ev.target.closest('[data-id]'); if (b) return select(b.dataset.id);
+  const to = ev.target.closest('[data-lens]'); if (to) { const id = chosen; setLens(to.dataset.lens ? [to.dataset.lens] : []); select(id); }
 });
 
 // ---------- controls ----------
@@ -318,18 +320,36 @@ function fit() {
   const z = narrow() ? (H - 32) / worldH : fitK;
   svg.call(zoom.transform, d3.zoomIdentity.translate(narrow() ? 0 : (W - worldW * z) / 2, 0).scale(z));
 }
-$('classes').innerHTML = Object.entries(CLASSES).map(([c, name]) => `<button data-class="${c}" aria-pressed="false">${icon(c)}${name}</button>`).join('');
+$('classes').innerHTML = `<button data-class="">All</button>` + Object.entries(CLASSES).map(([c, name]) => `<button data-class="${c}">${icon(c)}${name}</button>`).join('');
 $('classes').addEventListener('click', ev => {
   const b = ev.target.closest('[data-class]'); if (!b) return;
-  only.has(b.dataset.class) ? only.delete(b.dataset.class) : only.add(b.dataset.class);
-  b.setAttribute('aria-pressed', only.has(b.dataset.class));
-  $('classes').classList.toggle('filtered', only.size > 0);
-  relight();
+  const c = b.dataset.class, add = ev.shiftKey || ev.ctrlKey || ev.metaKey;
+  const next = new Set(c && add ? lens : []);
+  if (c && lens.has(c) && (add || lens.size === 1)) next.delete(c); else if (c) next.add(c);
+  setLens([...next]);
 });
+// The address keeps the lens (#law, #war+treaty), so a view can be shared and the back button works.
+const fromAddress = () => decodeURIComponent(location.hash.slice(1)).split('+').filter(c => CLASSES[c]);
+function setLens(classes, moved) {
+  lens = new Set(classes);
+  const hash = [...lens].join('+');
+  if (!moved && hash !== fromAddress().join('+')) history.pushState(null, '', hash ? '#' + hash : location.pathname + location.search);
+  chosen = over = null; $('panel').style.display = $('card').style.display = 'none';
+  look(); titles(); start();
+}
+addEventListener('popstate', () => setLens(fromAddress(), true));
+function titles() {
+  for (const b of $('classes').children) b.setAttribute('aria-pressed', b.dataset.class ? lens.has(b.dataset.class) : !lens.size);
+  const on = $('classes').querySelector('[aria-pressed=true]');
+  if (on) $('classes').scrollLeft = on.offsetLeft - 60;
+  const names = [...lens].map((c, i) => i ? CLASSES[c].toLowerCase() : CLASSES[c]).join(' + ');
+  $('title').textContent = `${names || 'What changed the most lives'}, ${first}–${last}`;
+  $('hint').textContent = `${visible.length} events. ${lens.size ? 'Sizes compare them with each other. Dashed lines go through events of other types.' : `${touch ? 'Tap' : 'Hover or click'} one for its causes and consequences.`}`;
+  $('list').innerHTML = `<table><thead><tr><th>Event</th><th>Type</th><th>Began</th><th>Region</th><th>Share of humanity</th><th>People affected</th></tr></thead><tbody>${[...visible].sort((a, b) => b.impact - a.impact)
+    .map(e => `<tr><td><button data-id="${esc(e.id)}"><i class="dot" style="background:${e.color}"></i>${esc(e.name)}</button></td><td>${CLASSES[e.class]}</td><td>${Math.floor(e.t0)}</td><td>${esc(e.region)}</td><td>${pct(e.impact)}</td><td>${people(e.people)}</td></tr>`).join('')}</tbody></table>`;
+}
 function toggle(button, box) { $(button).onclick = () => { const on = $(box).style.display !== 'block'; $(box).style.display = on ? 'block' : 'none'; $(button).setAttribute('aria-pressed', on); }; }
 toggle('helpbtn', 'help'); toggle('listbtn', 'list');
-$('list').innerHTML = `<table><thead><tr><th>Event</th><th>Type</th><th>Began</th><th>Region</th><th>Share of humanity</th><th>People affected</th></tr></thead><tbody>${[...events].sort((a, b) => b.impact - a.impact)
-  .map(e => `<tr><td><button data-id="${esc(e.id)}"><i class="dot" style="background:${e.color}"></i>${esc(e.name)}</button></td><td>${CLASSES[e.class]}</td><td>${Math.floor(e.t0)}</td><td>${esc(e.region)}</td><td>${pct(e.impact)}</td><td>${people(e.people)}</td></tr>`).join('')}</tbody></table>`;
 $('list').addEventListener('click', ev => { const b = ev.target.closest('[data-id]'); if (b) { $('listbtn').click(); select(b.dataset.id); } });
 $('search').addEventListener('change', ev => {
   const q = ev.target.value.trim().toLowerCase(); if (!q) return;
@@ -341,5 +361,6 @@ addEventListener('keydown', ev => { if (ev.key === 'Escape') select(null); });
 function start() { layout(); draw(); relight(); fit(); axis(); }
 let size = '';
 const watch = new ResizeObserver(() => { const b = $('chart').getBoundingClientRect(), s = `${Math.round(b.width)}x${Math.round(b.height)}`; if (s !== size) { size = s; start(); } });
+lens = new Set(fromAddress()); look(); titles();
 watch.observe($('chart'));
 }

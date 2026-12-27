@@ -1,10 +1,12 @@
 # History evolution
 
-A causal graph of the events that changed the most lives. This first version covers 1890–1950 with about 150 events. The reasoning behind it is in [PHILOSOPHY.md](PHILOSOPHY.md).
+A causal graph of the events that changed the most lives. This first version covers 1890–1950 with about 150 events, plus about 190 smaller ones that show when you look at one type of event alone. The reasoning behind it is in [PHILOSOPHY.md](PHILOSOPHY.md).
 
 ## Look at it
 
 https://dmenig.github.io/history-evolution/
+
+One type of event has its own address, such as [#law](https://dmenig.github.io/history-evolution/#law) or [#war+treaty](https://dmenig.github.io/history-evolution/#war+treaty).
 
 Or open `docs/index.html` in a browser. It needs no server.
 
@@ -18,7 +20,7 @@ curl -L -o data/land-110m.geojson \
   https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_land.geojson
 
 uv run python -m history_evolution.crawl      # find, score and link events
-uv run python -m history_evolution.finalize   # check links, pick the biggest, draw borders
+uv run python -m history_evolution.finalize   # check and weigh links, pick the biggest, colour, draw borders
 uv run pytest
 ```
 

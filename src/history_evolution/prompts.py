@@ -173,6 +173,23 @@ Be strict: a wrong link is worse than a missing one.
 
 {items}"""
 
+WITHOUT_SCHEMA = rows(n=INT, anyway=NUM)
+WITHOUT = """B = {title} ({start}): {description}
+
+Each numbered event is one of the causes of B. For each, imagine that this one event never happened and that
+everything before it stayed the same. How likely is it that B, or something of the same kind and similar
+scale, would STILL have happened, at about the same time (within 5 years for a sudden event, 10 for a slow
+one)?
+
+anyway = that probability, 0 to 100. 0: B was impossible or meaningless without it. 25: B probably needed it.
+50: a coin toss. 75: B was coming anyway, and this only helped or sped it up. 95: it made almost no difference.
+- Judge each cause alone, all the other causes still being there. They need not add up to 100.
+- Look for what could have taken its place: other triggers, pressures already building, others working on it.
+- A spark in a tense situation is often replaceable. A thing B is made from, or a response to, is not.
+- Use the whole scale, and any whole number.
+
+{items}"""
+
 MAP_SCHEMA = rows(n=INT, main=NUMBERS, also=NUMBERS)
 MAP = """These states and territories existed in {year}:
 {states}

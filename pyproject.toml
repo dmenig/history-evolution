@@ -3,7 +3,7 @@ name = "history-evolution"
 version = "0.1.0"
 description = "Causal graph of the events that changed the most lives"
 requires-python = ">=3.11"
-dependencies = ["shapely>=2.0"]
+dependencies = ["numpy>=2.0", "shapely>=2.0"]
 
 [dependency-groups]
 dev = ["pytest>=8"]

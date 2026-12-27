@@ -5,15 +5,20 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 from pathlib import Path
+from statistics import median
 
 from . import llm, prompts
 from .borders import affected_states, write_year_files
+from .colours import colours
 from .config import (
     CAMPAIGN_CUTOFF,
     CLASS_OF,
     CRAWL_CUTOFF,
     FIRST_YEAR,
     LAST_YEAR,
+    LENS_EVENTS,
+    LENS_FLOOR,
+    MIN_WEIGHT,
     REGIONS,
     TARGET_EVENTS,
 )
@@ -24,17 +29,21 @@ OUT = Path("docs/data.js")
 VALUE = {"minor": 1, "mid": 2, "major": 3}
 NAME = {v: k for k, v in VALUE.items()}
 RECHECK = 40
+WEIGHT_RUNS = 3
 
 
-def merge_same(g: Graph) -> dict[str, str]:
-    """{dropped: kept} for events that are one happening under two articles."""
-    # Only events that could end up on the page: by themselves, or for what they set off.
-    value = g.importance()
-    titles = sorted(
-        (t for t, v in value.items() if v >= CRAWL_CUTOFF / 2), key=lambda t: g.events[t]["t0"]
-    )
-    # Overlapping windows, so that neighbours in time always meet in at least one list.
-    windows = [titles[i : i + 60] for i in range(0, max(1, len(titles) - 20), 40)]
+def merge_same(
+    g: Graph, groups: list[list[str]], settled: frozenset[str] = frozenset()
+) -> dict[str, str]:
+    """{dropped: kept} for events that are one happening under two articles.
+
+    Two `settled` events were already told apart, and never disappear into a smaller one.
+    """
+    windows = []
+    for group in groups:
+        titles = sorted(group, key=lambda t: g.events[t]["t0"])
+        # Overlapping windows, so that neighbours in time always meet in at least one list.
+        windows += [titles[i : i + 60] for i in range(0, max(1, len(titles) - 20), 40)]
 
     def pairs(batch: list[str]) -> list[tuple[str, str]]:
         text = "\n".join(
@@ -50,6 +59,10 @@ def merge_same(g: Graph) -> dict[str, str]:
     same: dict[str, str] = {}
     for _, got in ask_all(windows, pairs, "same event twice"):
         for drop, keep in got:
+            if drop in settled:
+                drop, keep = keep, drop
+            if drop in settled:
+                continue
             while keep in same:
                 keep = same[keep]
             if drop != keep and drop not in same and not g.same_whole(drop, keep):
@@ -68,26 +81,23 @@ def merge_same(g: Graph) -> dict[str, str]:
     return same
 
 
-def connect(g: Graph) -> None:
-    """Show each important event all the others, and let it pick its causes and consequences.
+def connect(g: Graph, jobs: list[tuple[str, tuple[str, ...]]]) -> None:
+    """Show an event a list of others, and let it pick its causes and consequences there.
 
     The crawl asks from memory, so an event can forget a cause that is already on the page.
     """
-    value = g.importance()
-    titles = sorted(
-        (t for t in value if deserves_bubble(g, t, value)), key=lambda t: (g.events[t]["t0"], t)
-    )
-    listing = "\n".join(f"{i}. {t} ({g.events[t]['start']})" for i, t in enumerate(titles, 1))
 
-    def pick(title: str) -> dict:
+    def pick(job: tuple[str, tuple[str, ...]]) -> dict:
+        title, titles = job
         e = g.events[title]
+        listing = "\n".join(f"{i}. {t} ({g.events[t]['start']})" for i, t in enumerate(titles, 1))
         dates = f"{e['start']} to {e['end'] or 'later'}"
         prompt = prompts.CONNECT.format(
             listing=listing, title=title, dates=dates, description=e["description"]
         )
         return ask(prompt, prompts.CONNECT_SCHEMA)
 
-    for title, answer in ask_all(titles, pick, "connect"):
+    for (title, titles), answer in ask_all(jobs, pick, "connect"):
         for side in ("parents", "children"):
             for r in answer[side]:
                 if not 1 <= r["n"] <= len(titles) or titles[r["n"] - 1] == title:
@@ -99,6 +109,20 @@ def connect(g: Graph) -> None:
                     {"parent": parent, "child": child, "strength": r["strength"], "why": r["why"],
                      "said_by": said_by}
                 )  # fmt: skip
+
+
+def by_date(g: Graph, titles: set[str]) -> tuple[str, ...]:
+    return tuple(sorted(titles, key=lambda t: (g.events[t]["t0"], t)))
+
+
+def lens_pool(g: Graph, value: dict[str, float], size: int) -> dict[str, list[str]]:
+    """The most important events of each class, whether or not they get a bubble in the full view."""
+    pool = defaultdict(list)
+    for t in sorted(value, key=lambda t: (-value[t], t)):
+        members = pool[CLASS_OF[g.events[t]["kind"]]]
+        if value[t] >= LENS_FLOOR and len(members) < size:
+            members.append(t)
+    return pool
 
 
 def deserves_bubble(g: Graph, title: str, value: dict[str, float]) -> bool:
@@ -169,6 +193,43 @@ def check_links(g: Graph, merged: dict[tuple[str, str], dict]) -> list[dict]:
     return good
 
 
+def weigh(g: Graph, links: list[dict]) -> list[dict]:
+    """Give each link its weight: how much less likely the consequence was without this cause.
+
+    The model judges all the causes of one event together, several times, and the median counts.
+    """
+    causes = defaultdict(list)
+    for link in sorted(links, key=lambda k: (k["child"], k["parent"])):
+        causes[link["child"]].append(link)
+
+    def judge(job: tuple[str, int]) -> list[tuple[dict, dict]]:
+        child, run = job
+        e = g.events[child]
+        items = "\n".join(
+            f"{i}. {k['parent']} ({g.events[k['parent']]['start']}): "
+            f"{g.events[k['parent']]['description']}"
+            for i, k in enumerate(causes[child], 1)
+        )
+        prompt = prompts.WITHOUT.format(
+            title=child, start=e["start"], description=e["description"], items=items
+        )
+        return _by_number(ask(prompt, prompts.WITHOUT_SCHEMA, run=run), causes[child])
+
+    said = defaultdict(list)
+    for _, got in ask_all([(c, r) for c in causes for r in range(WEIGHT_RUNS)], judge, "weigh"):
+        for link, r in got:
+            said[link["parent"], link["child"]].append(min(100, max(0, r["anyway"])))
+    out = [
+        link | {"weight": round(1 - median(said[pair]) / 100, 3)}
+        for link in links
+        if (pair := (link["parent"], link["child"])) in said
+    ]
+    strong = [link for link in out if link["weight"] >= MIN_WEIGHT]
+    print(f"  {len(links)} links: {len(links) - len(out)} without an answer, "
+          f"{len(out) - len(strong)} dropped because they hardly changed the odds")  # fmt: skip
+    return strong
+
+
 def _link(pair: tuple[str, str], strength: str, why: str, *, both: bool) -> dict:
     return {"parent": pair[0], "child": pair[1], "strength": strength, "why": why, "both": both}
 
@@ -178,11 +239,50 @@ def _panel_event(g: Graph, title: str) -> dict:
     return {"name": e["label"], "title": title, "year": int(e["t0"] // 1)}
 
 
+def lens_only(g: Graph, value: dict[str, float], kept: list[str]) -> list[str]:
+    """Events too small for the full view, that fill each class up to LENS_EVENTS."""
+    room = defaultdict(lambda: LENS_EVENTS)
+    for t in kept:
+        room[CLASS_OF[g.events[t]["kind"]]] -= 1
+    extra = []
+    for c, members in lens_pool(g, {t: v for t, v in value.items() if t not in kept}, 999).items():
+        extra += members[: max(0, room[c])]
+    return extra
+
+
+def descent(g: Graph, parents: dict[str, list[dict]], kept: set[str]) -> dict[str, str]:
+    """{event: its strongest cause}, never going in circles. Big events descend from big ones."""
+    main: dict[str, str] = {}
+    for t in by_date(g, set(parents)):
+        causes = [p for p in parents[t] if t not in kept or p["id"] in kept]
+        for p in sorted(causes, key=lambda p: (-p["weight"], -g.events[p["id"]]["t0"])):
+            up: str | None = p["id"]
+            while up is not None and up != t:
+                up = main.get(up)
+            if up is None:
+                main[t] = p["id"]
+                break
+    return main
+
+
 def finalize(target: int = TARGET_EVENTS) -> dict:
     g = Graph()
-    merge_same(g)
-    connect(g)
-    links = check_links(g, merge_links(g))
+    # Only events that could end up on the page: by themselves, or for what they set off.
+    merge_same(g, [[t for t, v in g.importance().items() if v >= CRAWL_CUTOFF / 2]])
+    value = g.importance()
+    core = by_date(g, {t for t in value if deserves_bubble(g, t, value)})
+    connect(g, [(t, core) for t in core])
+
+    # The smaller events that only show when one class is looked at get the same care.
+    pool = lens_pool(g, g.importance(), LENS_EVENTS + 10)
+    merge_same(g, [pool[c] for c in sorted(pool)], frozenset(core))
+    jobs = []
+    for c in sorted(pool):
+        members = set(pool[c]) & set(g.events)
+        listing = by_date(g, members | set(core))
+        jobs += [(t, listing) for t in by_date(g, members - set(core))]
+    connect(g, jobs)
+    links = weigh(g, check_links(g, merge_links(g)))
 
     # A stronger model re-scores the biggest events, where an error would show most.
     value = g.importance(links)
@@ -192,15 +292,18 @@ def finalize(target: int = TARGET_EVENTS) -> dict:
     value = g.importance(links)
     ranked = sorted((t for t in value if deserves_bubble(g, t, value)), key=lambda t: -value[t])
     kept = ranked[:target]
-    keep = set(kept)
     cutoff = value[kept[-1]]
     print(f"  {len(ranked)} above the crawl cutoff; {len(kept)} kept, down to {cutoff:.3f}%")
+    extra = lens_only(g, value, kept)
+    print(f"  {len(extra)} more for the views of one class")
+    shown = kept + extra
+    keep = set(shown)
 
     parents, children = defaultdict(list), defaultdict(list)
     outside_in, outside_out = defaultdict(list), defaultdict(list)
-    for link in links:
+    for link in sorted(links, key=lambda k: (-k["weight"], k["parent"], k["child"])):
         a, b = link["parent"], link["child"]
-        info = {"strength": link["strength"], "why": link["why"], "both": link["both"]}
+        info = {"weight": link["weight"], "why": link["why"]}
         if a in keep and b in keep:
             parents[b].append({"id": a, **info})
             children[a].append({"id": b, **info})
@@ -209,15 +312,21 @@ def finalize(target: int = TARGET_EVENTS) -> dict:
         elif a in keep and g.events[b]["status"] == "outside":
             outside_out[a].append({**_panel_event(g, b), **info})
 
+    main = descent(g, parents, set(kept))
+    pairs = [(p["id"], t, p["weight"]) for t in parents for p in parents[t]]
+    colour = colours(sorted(shown), sorted(pairs), minor=set(extra))
+
     parts = defaultdict(list)
     for t, v in value.items():
         whole = g.whole_of(t)
-        if whole in keep and t not in keep:
+        if whole in keep and t not in kept:
             parts[whole].append((v, t))
 
+    # Asked apart, so that a change among the small events does not ask again about the big ones.
     states = affected_states([g.events[t] for t in kept])
+    states |= affected_states([g.events[t] for t in extra])
     nodes = []
-    for t in kept:
+    for t in shown:
         e = g.events[t]
         whole = g.whole_of(t)
         nodes.append(
@@ -236,11 +345,16 @@ def finalize(target: int = TARGET_EVENTS) -> dict:
                 "intensity": e["intensity"],
                 "impact": round(e["impact"], 4),
                 "range": [round(x, 4) for x in e["impact_range"]],
-                "small": e["impact"] < cutoff,
+                "small": t in kept and e["impact"] < cutoff,
+                "extra": t in extra,
                 "part_of": whole if whole in keep else None,
-                "parts": [_panel_event(g, p) for _, p in sorted(parts[t], reverse=True)[:10]],
-                "parents": sorted(parents[t], key=lambda x: -VALUE[x["strength"]]),
-                "children": sorted(children[t], key=lambda x: -VALUE[x["strength"]]),
+                "parts": [
+                    {"id": p, **_panel_event(g, p)} for _, p in sorted(parts[t], reverse=True)[:10]
+                ],
+                "color": colour[t],
+                "main": main.get(t),
+                "parents": parents[t],
+                "children": children[t],
                 "before": outside_in[t],
                 "after": outside_out[t],
                 "map": states.get(t),

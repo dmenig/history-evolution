@@ -12,6 +12,8 @@ Understand all of history from one picture. It is the counterpart of the music e
 - **Links are causes.** The equivalent of "this genre influenced that one" is "this event led to that one".
 - **The graph completes itself.** Start from a list, ask every event for its parents and children, add the new ones, and repeat until nothing new needs adding.
 - **Every event can be explored.** Hovering or opening one shows what happened, its parents, its children, and the countries it touched, drawn with the borders of that time.
+- **Causes have weights.** The weight of a cause is how much less likely the event would have been without it.
+- **History through one lens.** One type of event can be looked at alone, to follow wars, laws or inventions across the period.
 - **Built cheaply.** Haiku does the bulk of the work from the command line, on a Claude subscription.
 - **Start small.** A first version covers 1890–1950 with about 150 events. If it helps, the full version aims for about 4,000.
 
@@ -34,6 +36,13 @@ A link is trusted when both events name each other. When only one does, it is qu
 
 Asked from memory, an event forgets some of its own causes. So once the list is known, each event is shown all the others and asked again.
 
+### A cause weighs what its absence would have changed
+"Major" or "minor" cause means something different to everyone. So each cause gets a question with an actual answer: had this one event never happened, everything before it staying the same, how likely was the consequence to happen anyway, at about the same time and scale? If the answer is 10%, the cause weighs 90%.
+
+All the causes of one event are judged together, so they are compared with each other, and three times, so that the middle answer counts. They do not add up to 100%: an event can need several causes at once, or have had many ways of happening. That is why a famous spark can weigh less than a slow pressure behind it. A cause that hardly changed the odds is no cause, and is dropped.
+
+The weights then drive everything else: how thick a line is, how much importance a cause inherits from what it set off, and the colours.
+
 ### Wikipedia decides what is one event
 The same event has many names. Each name is traced to its Wikipedia article, and one article is one event. Something with no article does not get in. Wikipedia also has separate articles for what is really one happening, such as a conference and the agreement it signed; those are merged.
 
@@ -47,9 +56,14 @@ Time runs left to right, and each world region has its own band, so the vertical
 Haiku finds, scores and links everything, and gives each score three times so that the middle one counts. Sonnet re-scores the biggest events, where a mistake would show most.
 
 ### Colour is lineage, icons are types
-As in the music graph, colour depends on where an event comes from. Each event follows its strongest cause, that one follows its own, and so on back to a first event. Each of these families gets its own part of the colour wheel, and every branch its own shade, so related events look related. Events linked to nothing are grey.
+As in the music graph, colour depends on where an event comes from. The rule is that the more one event owes to another, the closer their colours should be, and that events with nothing in common should look different. No simple formula does both well, so the colours are solved for: linked events pull each other together in proportion to the weight of the link, unrelated ones push each other apart, and the colours are where this settles. It takes every cause into account, not only the strongest. Lightness varies as well as hue, so that it also works for colour-blind readers. Events linked to nothing are grey.
 
 The first version coloured events by type, with only three types. That said little about how history connects, and "change" covered too much. There are now ten types, each with its own icon: war, uprising, repression, rule and occupation, treaty and new state, law and reform, economy, famine and disease and disaster, invention, ideas and movements.
+
+### A lens goes deeper instead of hiding the rest
+Fading everything but the inventions would leave six bubbles on an empty page. Looking at one type redraws the picture around it: smaller events come in that the full view has no room for, and sizes are compared within the type. Colours stay the same as in the full view.
+
+Causes rarely stay within one type: a law leads to a war that leads to a law. When the chain between two visible events goes through hidden ones, a dashed line joins them, and its weight is what is left after multiplying the weights along the way.
 
 ## What to keep in mind when reading it
 
@@ -58,6 +72,7 @@ The first version coloured events by type, with only three types. That said litt
 - **Small peoples weigh little.** Sizing by share of humanity favours China, India, Russia and the world wars. An atrocity that destroyed a small people can fall below the cutoff. That follows from the choice of measure and says nothing about how grave it was.
 - **What builds up slowly is hard to see.** Colonial rule or the spread of schooling has no single date, so it shows less than a war does. Events that began before the period are left out even when they went on into it.
 - **Causes are simplified.** Historians argue about most of these links; the graph shows the widely accepted ones.
-- **A colour shows one line of descent.** Most events have several causes, and the colour follows only the strongest. The lines show the others.
+- **A weight is a thought experiment.** Nobody can rerun history without the First World War. The weights rank causes sensibly; a few points of difference mean nothing.
+- **A colour is a hint.** Hundreds of events share a few dozen shades one can tell apart, so two events of the same colour are probably related, and the lines say how.
 - **Old borders are approximate.** Colonies are often grouped, some states are missing in some years, and peoples without a state do not appear.
 - **Coverage follows what is written in English.** Asking region by region reduces that bias without removing it.

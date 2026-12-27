@@ -19,6 +19,7 @@ from .config import (
     CRAWL_CUTOFF,
     FIRST_YEAR,
     INHERIT,
+    INHERIT_MOST,
     LAST_YEAR,
     world_population,
 )
@@ -54,6 +55,13 @@ def precision(text: str) -> float:
 
 def _chunks(items: list, size: int) -> list[list]:
     return [items[i : i + size] for i in range(0, len(items), size)]
+
+
+def _passed_on(link: dict) -> float:
+    """The part of a consequence's importance that its cause inherits."""
+    if "weight" in link:
+        return INHERIT_MOST * link["weight"] ** 2
+    return INHERIT[link["strength"]]
 
 
 def _by_number(answer: dict, batch: list) -> list[tuple[Any, dict]]:
@@ -215,7 +223,7 @@ class Graph:
             for link in below.get(t, []):
                 child = link["child"]
                 if child in value and not self.same_whole(t, child):
-                    value[t] = max(value[t], value[child] * INHERIT[link["strength"]])
+                    value[t] = max(value[t], value[child] * _passed_on(link))
         return value
 
     def whole_of(self, title: str) -> str | None:
