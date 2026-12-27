@@ -10,7 +10,15 @@ STATE = Path("data/full/state.json")
 
 # Share of humanity, in percent: people affected x intensity / everyone who lived during the event.
 # The crawl explores everything above CRAWL_CUTOFF; finalize then keeps the top TARGET_EVENTS.
-CRAWL_CUTOFF = 0.02
+CRAWL_CUTOFF = 0.04
+
+# These act mostly through what they inspire, so by their own size alone they would never be asked
+# about. The crawl explores them whatever their size, as long as they were on the starting list or
+# are linked to an event above the cutoff.
+INSPIRING = {
+    "religion or idea", "book or text", "election or change of power", "social movement",
+    "social or economic system",
+}  # fmt: skip
 TARGET_EVENTS = 4000
 
 # The biggest events get more care: their figures and causes are looked up on the web.

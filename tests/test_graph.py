@@ -198,6 +198,26 @@ def test_consequences_add_up_in_proportion_to_what_they_owe():
     assert total == pytest.approx([0.8 * 10 + 0.4 * 6, 10 + 0.5 * 6, 6, 1])
 
 
+def test_a_book_earns_its_place_through_what_it_inspired(graph):
+    g = graph([event("book", 1762.0, 0.001), event("revolution", 1789.5, 4.0), event("fair", 1790.0, 0.1)])
+    got = finalize.standing(g, [link("book", "revolution") | {"weight": 0.5}])
+    assert got["book"] == pytest.approx(0.001 + INHERIT_MOST * 2)
+    assert got["book"] > got["fair"] == pytest.approx(0.1)
+
+
+def test_small_ideas_are_explored_when_they_touch_something_big(graph):
+    g = graph(
+        [event("book", 1762.0, 0.001), event("pamphlet", 1763.0, 0.001), event("riot", 1764.0, 0.001),
+         event("revolution", 1789.5, 4.0)],
+        [link("book", "revolution", "minor"), link("riot", "revolution", "minor")],
+    )  # fmt: skip
+    for t, e in g.events.items():
+        e["kind"] = "book or text" if t in ("book", "pamphlet") else "revolution or uprising"
+    assert sorted(g.worth_asking()) == ["book", "revolution"]
+    g.events["pamphlet"]["seed"] = True
+    assert "pamphlet" in g.worth_asking()
+
+
 def test_an_event_is_shown_its_neighbours_and_the_big_events_of_its_past(graph, monkeypatch):
     monkeypatch.setattr(finalize, "NEARBY", 12)
     many = [event(f"e{i}", 1000.0 + i, 0.03) | {"region": "Europe"} for i in range(200)]

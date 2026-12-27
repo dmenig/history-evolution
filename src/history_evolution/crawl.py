@@ -20,6 +20,7 @@ from .config import (
     FIRST_YEAR,
     INHERIT,
     INHERIT_MOST,
+    INSPIRING,
     LAST_YEAR,
     STATE,
     lived_during,
@@ -361,6 +362,17 @@ class Graph:
     def same_whole(self, a: str, b: str) -> bool:
         return self.whole_of(a) == b or self.whole_of(b) == a
 
+    def worth_asking(self) -> list[str]:
+        """What the crawl explores: events big enough, and ideas that may have inspired some."""
+        value = self.importance()
+        big = {t for t, v in value.items() if v >= CRAWL_CUTOFF}
+        near = {t for k in self.links if big & {k["parent"], k["child"]} for t in (k["parent"], k["child"])}
+        return [
+            t for t in value
+            if t in big
+            or self.events[t]["kind"] in INSPIRING and (t in near or self.events[t].get("seed"))
+        ]  # fmt: skip
+
     # --- parents and children ----------------------------------------------
 
     def expand(self, titles: list[str]) -> None:
@@ -431,16 +443,17 @@ def crawl(rounds: int = MAX_ROUNDS) -> Graph:
         print("[seeds]", flush=True)
         g.add(set(g.to_articles(dict.fromkeys(seed_names())).values()))
         g.settle_wholes()
+        for e in g.events.values():
+            e["seed"] = True
         g.save()
     for n in range(1, rounds + 1):
         g.score(g.unscored())
-        g.tidy([t for t, v in g.importance().items() if v >= CRAWL_CUTOFF])
+        g.tidy(g.worth_asking())
         g.save()
-        value = g.importance()
-        todo = [t for t, v in value.items() if v >= CRAWL_CUTOFF and t not in g.asked]
-        kept = sum(v >= CRAWL_CUTOFF for v in value.values())
+        worth = g.worth_asking()
+        todo = [t for t in worth if t not in g.asked]
         print(
-            f"[round {n}] {len(g.events)} known, {kept} above the cutoff, "
+            f"[round {n}] {len(g.events)} known, {len(worth)} worth asking, "
             f"{len(todo)} still to ask",
             flush=True,
         )

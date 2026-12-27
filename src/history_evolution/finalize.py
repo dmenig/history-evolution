@@ -17,6 +17,7 @@ from .config import (
     CLASS_OF,
     CRAWL_CUTOFF,
     FIRST_YEAR,
+    INHERIT_MOST,
     LAST_YEAR,
     LOOKED_UP,
     MIN_WEIGHT,
@@ -91,10 +92,10 @@ def around(g: Graph, title: str, value: dict[str, float], order: tuple[str, ...]
 
 
 def deserves_bubble(g: Graph, title: str, value: dict[str, float]) -> bool:
-    """Important enough, and not just one more campaign of a war that is already there."""
+    """Not just one more campaign of a war that is already there, unless it is big by itself."""
     e = g.events[title]
     campaign = e["kind"] == "war" and g.whole_of(title) in value
-    return value[title] >= CRAWL_CUTOFF and (not campaign or e["impact"] >= CAMPAIGN_CUTOFF)
+    return not campaign or e["impact"] >= CAMPAIGN_CUTOFF
 
 
 def merge_links(g: Graph) -> dict[tuple[str, str], dict]:
@@ -227,13 +228,24 @@ def with_consequences(
     return (owed(weights) @ np.array(impact)).tolist()
 
 
+def standing(g: Graph, links: list[dict]) -> dict[str, float]:
+    """What decides who gets on the page: an event's own impact, and a part of what it led to."""
+    order = by_date(g, {t for t, e in g.events.items() if e["status"] == "in"})
+    linked = {t for k in links for t in (k["parent"], k["child"])} & set(order)
+    inside = tuple(t for t in order if t in linked)
+    own = {t: g.events[t].get("impact", 0.0) for t in order}
+    pairs = [(k["parent"], k["child"], k["weight"]) for k in links if {k["parent"], k["child"]} <= linked]
+    total = dict(zip(inside, with_consequences(inside, pairs, [own[t] for t in inside])))
+    return {t: v + INHERIT_MOST * (total.get(t, v) - v) for t, v in own.items()}
+
+
 def finalize(target: int = TARGET_EVENTS) -> dict:
     g = Graph()
     g.score(g.unscored())
     # Only events that could end up on the page: by themselves, or for what they set off.
-    g.tidy([t for t, v in g.importance().items() if v >= CRAWL_CUTOFF])
+    g.tidy(g.worth_asking())
     value = g.importance()
-    worthy = by_date(g, {t for t in value if deserves_bubble(g, t, value)})
+    worthy = by_date(g, {t for t in g.worth_asking() if deserves_bubble(g, t, value)})
     connect(g, [(t, around(g, t, value, worthy)) for t in worthy])
     known = set(worthy)
     claims = {pair: m for pair, m in merge_links(g).items() if known.issuperset(pair)}
@@ -244,7 +256,7 @@ def finalize(target: int = TARGET_EVENTS) -> dict:
     # biggest, so this goes on until nobody new comes in.
     tried: set[str] = set()
     while True:
-        value = g.importance(links)
+        value = standing(g, links)
         ranked = sorted(
             (t for t in value if deserves_bubble(g, t, value)), key=lambda t: (-value[t], t)
         )

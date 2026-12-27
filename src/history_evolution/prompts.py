@@ -254,10 +254,13 @@ idea or a system, one definite slow change. List ONLY the entries to take out, b
   signed), is a narrower or wider version of it (freight trains and railways; mains electricity, the
   electrical grid and electrification), one of its technical components that people never met by itself (a
   protocol inside the internet), or one country's or region's share of it (the Black Death in France).
-  Keep the entry that names the whole: the wider one when one contains the other, else the better known.
+  Keep the entry a history teacher would name (the Black Death, the Plague of Justinian, electrification),
+  never the narrow technical one.
 
 NOT the same: a cause and its consequence (a volcanic winter and the cold centuries after it; a financial crash
-and the recession that followed); a law or measure and what it answered (a lockdown and the pandemic); a distinct invention that people used by itself (the washing machine,
+and the recession that followed); a law or measure and what it answered (a lockdown and the pandemic); a conquest and
+the empire that came of it; a revolution and the civil war after it; one great outbreak and the centuries in which the
+disease kept returning; a distinct invention that people used by itself (the washing machine,
 the telephone); a battle or campaign and its war; a book and the idea or regime it inspired; two events of the
 same kind. When in doubt leave the entry in. Look at every entry, there are often several to take out.
 
