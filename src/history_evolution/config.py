@@ -13,10 +13,8 @@ STATE = Path("data/full/state.json")
 CRAWL_CUTOFF = 0.02
 TARGET_EVENTS = 4000
 
-# The biggest events get more care: their figures and causes are looked up on the web, and their
-# causes are weighed three times instead of once.
+# The biggest events get more care: their figures and causes are looked up on the web.
 LOOKED_UP = 300
-WEIGHED_OFTEN = 1000
 
 # A campaign inside a larger war must reach this by itself to get its own bubble. Otherwise the
 # world wars would fill the picture with their own pieces.

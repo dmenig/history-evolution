@@ -30,7 +30,7 @@ from .seeds import seed_names
 from .wiki import Resolver
 
 BATCH = 10
-SCORE_RUNS = 3
+SCORE_RUNS = 1  # Sonnet repeats itself almost exactly; a less steady model needs the median of 3
 # What to look up: how many were struck, or how many it reached.
 TOLL_KINDS = {"famine", "epidemic", "natural disaster", "genocide or repression", "migration"}
 MAX_ROUNDS = 12
@@ -196,8 +196,8 @@ class Graph:
                     fresh.append(title)
         self.score(fresh)
 
-    def score(self, titles: list[str], model: str = llm.HAIKU, runs: int = SCORE_RUNS) -> None:
-        """Median of several independent estimates."""
+    def score(self, titles: list[str], runs: int = SCORE_RUNS) -> None:
+        """Median of `runs` independent estimates."""
         guesses: dict[str, list[tuple[float, float]]] = {}
         # Events of the same period are judged together, against the same world population.
         batches = _chunks(sorted(titles, key=lambda t: (self.events[t]["t0"], t)), BATCH)
@@ -214,7 +214,7 @@ class Graph:
             prompt = prompts.SCORE.format(items=text)
             if any("source" in e for e in evs):
                 prompt += prompts.SCORE_WITH_FACTS
-            return _by_number(ask(prompt, prompts.SCORE_SCHEMA, model=model, run=run), batch)
+            return _by_number(ask(prompt, prompts.SCORE_SCHEMA, run=run), batch)
 
         jobs = [(b, run) for b in batches for run in range(runs)]
         for _, got in ask_all(jobs, estimate, "score"):

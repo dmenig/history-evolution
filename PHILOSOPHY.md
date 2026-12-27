@@ -14,7 +14,7 @@ Understand all of history from one picture. It is the counterpart of the music e
 - **Every event can be explored.** Hovering or opening one shows what happened, its parents, its children, and the countries it touched, drawn with the borders of that time.
 - **Causes have weights.** The weight of a cause is how much less likely the event would have been without it.
 - **History through one lens.** One type of event can be looked at alone, to follow wars, laws or inventions across the period. So can one region or one country, and the two combine: laws in India, wars in Africa.
-- **Built cheaply.** Haiku does the bulk of the work from the command line, on a Claude subscription.
+- **Built on a subscription.** Claude does the work from the command line, within the limits of a normal subscription.
 - **Start small, then all of it.** A first version covered 1890–1950 with about 150 events. This one goes from the first farmers to today, with about 4,000.
 
 ## The choices made along the way
@@ -43,7 +43,7 @@ Asked from memory, an event forgets some of its own causes. So once the list is 
 ### A cause weighs what its absence would have changed
 "Major" or "minor" cause means something different to everyone. So each cause gets a question with an actual answer: had this one event never happened, everything before it staying the same, how likely was the consequence to happen anyway, at about the same time and scale? If the answer is 10%, the cause weighs 90%.
 
-All the causes of one event are judged together, so they are compared with each other, and three times, so that the middle answer counts. Each weight stands alone between 0 and 1, and they are not shares of a total: an event that needed three causes at once gives all three a weight close to 1, and one that was coming anyway gives none much weight. That is why a famous spark can weigh less than a slow pressure behind it. A cause that hardly changed the odds is no cause, and is dropped.
+All the causes of one event are judged together, so they are compared with each other. Each weight stands alone between 0 and 1, and they are not shares of a total: an event that needed three causes at once gives all three a weight close to 1, and one that was coming anyway gives none much weight. That is why a famous spark can weigh less than a slow pressure behind it. A cause that hardly changed the odds is no cause, and is dropped.
 
 The weights then drive everything else: how thick a line is, how much importance a cause inherits from what it set off, and the colours.
 
@@ -56,8 +56,10 @@ No complete list of events exists. The start is Wikipedia's curated "vital artic
 ### Countries come back as a backdrop
 Time runs left to right, and each world region has its own band, so the vertical position means something. Countries appear on the map, in their borders of the time.
 
-### The cheap model does the bulk, a stronger one checks the top
-Haiku finds, scores and links everything, and gives each score three times so that the middle one counts. Sonnet does the biggest events, where a mistake would show most. The causes of the thousand most important events are weighed three times, and those of the others once.
+### One model does everything
+The first version used Haiku, the cheapest model, for the bulk, and Sonnet for the biggest events. Given the same hundred events, with Opus as the reference, Haiku came within a factor of two for 66% of them and Sonnet for 90%. The gap was wider on the weights of causes, which drive the colours and the consequences. Sonnet now does everything: it finds the events, describes, scores and links them.
+
+Haiku also needed three tries at each estimate, to keep the middle one. Sonnet gives almost the same answer every time, so it is asked once.
 
 ### It reads before it judges
 Exploring happens from memory, because thousands of quick estimates are enough to tell a big event from a small one. For the few hundred most important events, two things are then looked up on the web: figures (how many died or fled, or how many people a law, a regime or an invention reached), and what historians say caused it. Both are shown with their source. This moves some events up or down, and brings in causes nobody had named, so it is repeated until all of the most important ones have been checked. The thousands of smaller events rest on the model's memory alone.

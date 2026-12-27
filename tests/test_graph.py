@@ -168,7 +168,7 @@ def test_weight_is_how_much_less_likely_it_was_without_the_cause(graph, monkeypa
 
     monkeypatch.setattr(finalize, "ask", ask)
     # The median counts, and a cause that hardly changed the odds is dropped.
-    assert [(x["parent"], x["weight"]) for x in finalize.weigh(g, links)] == [("war", 0.97)]
+    assert [(x["parent"], x["weight"]) for x in finalize.weigh(g, links, runs=3)] == [("war", 0.97)]
 
 
 def test_a_weighted_link_passes_importance_on_with_its_square(graph):
@@ -196,20 +196,6 @@ def test_an_event_is_shown_its_neighbours_and_the_big_events_of_its_past(graph, 
     assert "e150" not in listed
     assert {"e149", "e148", "e151", "e5"} <= set(listed)
     assert len(listed) <= 14
-
-
-def test_small_events_have_their_causes_weighed_once(graph, monkeypatch):
-    g = graph([event("a", 1900.0), event("b", 1901.0), event("c", 1902.0)])
-    runs = []
-
-    def ask(prompt, schema, run=0):
-        runs.append(run)
-        return {"items": [{"n": 1, "anyway": 20}]}
-
-    monkeypatch.setattr(finalize, "ask", ask)
-    out = finalize.weigh(g, [link("a", "b"), link("b", "c")], once={"c"})
-    assert [x["weight"] for x in out] == [0.8, 0.8]
-    assert sorted(runs) == [0, 0, 1, 2]
 
 
 def test_kinship_multiplies_along_chains_and_reaches_siblings():

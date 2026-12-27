@@ -22,7 +22,6 @@ from .config import (
     MIN_WEIGHT,
     REGIONS,
     TARGET_EVENTS,
-    WEIGHED_OFTEN,
 )
 from .crawl import Graph, _by_number, _chunks, precision
 from .llm import ask, ask_all
@@ -33,8 +32,7 @@ DETAILS = Path("docs/details")
 PER_FILE = 60  # events in each file of details
 VALUE = {"minor": 1, "mid": 2, "major": 3}
 NAME = {v: k for k, v in VALUE.items()}
-RECHECK = 40
-WEIGHT_RUNS = 3
+WEIGHT_RUNS = 1  # like SCORE_RUNS
 NEARBY = 120
 
 
@@ -196,11 +194,10 @@ def check_links(g: Graph, merged: dict[tuple[str, str], dict]) -> list[dict]:
     return good
 
 
-def weigh(g: Graph, links: list[dict], once: set[str] = frozenset()) -> list[dict]:
+def weigh(g: Graph, links: list[dict], runs: int = WEIGHT_RUNS) -> list[dict]:
     """Give each link its weight: how much less likely the consequence was without this cause.
 
-    The model judges all the causes of one event together, several times, and the median counts.
-    The causes of events in `once` are judged a single time.
+    The model judges all the causes of one event together, and the median of `runs` answers counts.
     """
     causes = defaultdict(list)
     for link in sorted(links, key=lambda k: (k["child"], k["parent"])):
@@ -222,7 +219,7 @@ def weigh(g: Graph, links: list[dict], once: set[str] = frozenset()) -> list[dic
         return _by_number(ask(prompt, prompts.WITHOUT_SCHEMA, run=run), causes[child])
 
     said = defaultdict(list)
-    jobs = [(c, r) for c in causes for r in range(1 if c in once else WEIGHT_RUNS)]
+    jobs = [(c, r) for c in causes for r in range(runs)]
     for _, got in ask_all(jobs, judge, "weigh"):
         for link, r in got:
             said[link["parent"], link["child"]].append(min(100, max(0, r["anyway"])))
@@ -277,13 +274,10 @@ def finalize(target: int = TARGET_EVENTS) -> dict:
     known = set(worthy)
     claims = {pair: m for pair, m in merge_links(g).items() if known.issuperset(pair)}
     checked = check_links(g, claims)
-    value = g.importance(checked)
-    once = set(sorted(value, key=lambda t: (-value[t], t))[WEIGHED_OFTEN:])
-    links = weigh(g, checked, once)
+    links = weigh(g, checked)
 
     # The biggest events get their figures and their causes looked up. That changes which are the
-    # biggest, so this goes on until nobody new comes in. A stronger model scores the very biggest,
-    # where an error would show most.
+    # biggest, so this goes on until nobody new comes in.
     tried: set[str] = set()
     while True:
         value = g.importance(links)
@@ -294,10 +288,8 @@ def finalize(target: int = TARGET_EVENTS) -> dict:
         if not new:
             break
         tried |= set(new)
-        biggest = sorted(value, key=lambda t: -g.events[t].get("impact", 0))[:RECHECK]
         g.look_up(new)
-        g.score([t for t in new if t in biggest], model=llm.SONNET)
-        g.score([t for t in new if t not in biggest])
+        g.score(new)
         causes = defaultdict(list)
         for link in checked:
             causes[link["child"]].append(link["parent"])
@@ -306,7 +298,7 @@ def finalize(target: int = TARGET_EVENTS) -> dict:
         fresh = {p: m for p, m in now.items() if p not in claims and tried.intersection(p)}
         checked += check_links(g, fresh)
         claims |= fresh
-        links = weigh(g, checked, once - tried)
+        links = weigh(g, checked)
     kept = ranked[:target]
     print(f"  {len(ranked)} big enough, {len(kept)} kept, down to {value[kept[-1]]:.3f}%")
     return publish(g, kept, links, value)
