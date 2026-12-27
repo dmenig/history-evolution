@@ -37,6 +37,7 @@ NAME = {v: k for k, v in VALUE.items()}
 WEIGHT_RUNS = 1  # like SCORE_RUNS
 # The weight a link probably has, going by its strength, until it is weighed.
 ROUGH = {"minor": 0.1, "mid": 0.3, "major": 0.65}
+ERA = 0.05  # the events of the same time: this share of them all, on each side
 SPARE = 1.35  # candidates per event on the page
 NEARBY = 120
 
@@ -100,8 +101,10 @@ def ranking(g: Graph, titles: set[str], value: dict[str, float], target: int) ->
 
     There are three ways in, and an event's best place in them counts: how large a share of humanity
     it affected, how much it led to, and how hard it struck. With the first alone a book or an
-    assassination never gets in, with the second alone nothing recent does, and without the third
-    the genocide of a small people is missing.
+    assassination never gets in, and without the third the genocide of a small people is missing.
+
+    What it led to is compared with other events of its time: the wheel has had five thousand years
+    to lead to things, the September 11 attacks twenty-five.
     """
     own = {t: g.events[t]["impact"] for t in titles}
     led = {t: value[t] - own[t] for t in titles}
@@ -110,13 +113,20 @@ def ranking(g: Graph, titles: set[str], value: dict[str, float], target: int) ->
     def places(by: dict[str, float], among: set[str]) -> dict[str, int]:
         return {t: i for i, t in enumerate(sorted(among, key=lambda t: (-by[t], t)))}
 
-    consequential = places(led, titles)
+    order = by_date(g, titles)
+    amount, side = np.array([led[t] for t in order]), max(1, round(len(order) * ERA))
+    consequential: dict[str, float] = {}
+    for i, t in enumerate(order):
+        first = max(0, min(i - side, len(order) - 2 * side - 1))
+        peers = amount[first : first + 2 * side + 1]
+        # Ties count against it, or an event that led to nothing would come first among others like it.
+        consequential[t] = ((peers >= amount[i]).sum() - 1) / len(peers) * len(order)
     among = {
         t for t in titles
         if g.events[t]["kind"] != "war" or g.whole_of(t) not in value
         or own[t] >= CAMPAIGN_CUTOFF or consequential[t] < target / CAMPAIGN_RANK
     }  # fmt: skip
-    lists = [places(by, among) for by in (own, led, hard)]
+    lists = [places(own, among), consequential, places(hard, among)]
     return sorted(among, key=lambda t: (min(x[t] for x in lists), sum(x[t] for x in lists), t))
 
 

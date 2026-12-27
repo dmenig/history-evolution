@@ -45,7 +45,7 @@ Genres run out; events do not, because there is always a smaller one. "Until not
 ### A part is not a consequence
 A battle belongs to its war; the war did not cause it in the sense meant here. Parts are kept apart from causes. They get their own bubble only if they are big enough by themselves, and are otherwise listed inside the larger event. Military campaigns face a higher bar still, or the two world wars would fill the picture with their own pieces. A battle that led to a lot, such as Stalingrad or the fall of Constantinople, gets its place that way. What set a war off is its cause, even when it was also its first act : the July Crisis, or the September 11 attacks.
 
-There are three ways onto the page : the share of humanity an event affected, how much it led to, and how hard it struck. With the first alone, a book never gets in. With the second alone, nothing recent does, since it has not had time to lead to much. Without the third, the genocide of a small people is missing. Bubbles keep their true size whichever way they came in.
+There are three ways onto the page : the share of humanity an event affected, how much it led to, and how hard it struck. With the first alone, a book never gets in. Without the third, the genocide of a small people is missing. What an event led to is compared with other events of its time, because the wheel has had five thousand years to lead to things and the September 11 attacks twenty-five. Bubbles keep their true size whichever way they came in.
 
 ### A wrong link is worse than a missing one
 A link is trusted when both events name each other. When only one does, it is questioned separately and dropped if few historians would defend it. Every link carries a sentence saying how the one led to the other.

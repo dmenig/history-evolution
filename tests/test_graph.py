@@ -352,3 +352,11 @@ def test_what_set_a_war_off_is_its_cause_and_not_a_part_of_it(graph):
     assert g.whole_of("attack") is None
     assert g.whole_of("battle") == "war"
     assert ("attack", "war") in finalize.merge_links(g)
+
+
+def test_consequences_are_compared_among_events_of_the_same_time(graph):
+    g = graph([event(f"old {i}", -1000.0 + i, 0.1) for i in range(60)] + [event(f"new {i}", 1950.0 + i, 0.1) for i in range(60)])
+    for e in g.events.values():
+        e |= {"kind": "law or reform", "intensity": 5}
+    value = {t: 100.0 if "old" in t else 0.2 for t in g.events} | {"new 30": 2.0}
+    assert "new 30" in finalize.ranking(g, set(value), value, target=60)[:20]
