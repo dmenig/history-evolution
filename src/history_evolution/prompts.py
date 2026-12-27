@@ -81,7 +81,8 @@ SCORE = """Estimate how many people each event directly affected, and how hard.
 people = the number of different people whose own life was changed by the event itself, over the years given
 for it. These years cover the whole event, or the first century of an invention, a law or an idea, so
 count everyone it touched over that time, including people born meanwhile. Never exceed the number of people
-who lived during those years, which is given too.
+who lived during those years, which is given too. Write it in full, digit by digit: 2500000 for two and a
+half million, never 2.5.
 
 DIRECT effects only. When the event acted through another event (a war it triggered, a famine or a revolt that
 followed, an empire, a movement or an invention it made possible), the people touched by that other event

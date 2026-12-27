@@ -68,7 +68,7 @@ def _years(event: dict) -> str:
 
 
 def _lived(event: dict) -> str:
-    return f"{lived_during(*window(event)) / 1e6:,.0f} million"
+    return f"{round(lived_during(*window(event)), -6):,.0f}"
 
 
 def _chunks(items: list, size: int) -> list[list]:
