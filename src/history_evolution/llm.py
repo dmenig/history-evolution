@@ -21,6 +21,7 @@ from typing import Any
 
 HAIKU = "claude-haiku-5-5"
 SONNET = "claude-sonnet-5-6"
+WEB = "WebSearch,WebFetch"
 CACHE = Path("data/cache/llm")
 WORKERS = int(os.environ.get("HISTORY_WORKERS", "32"))
 SYSTEM = (
@@ -30,6 +31,11 @@ SYSTEM = (
     "the world the same attention. Leave out what a historian would dispute. "
     "Answer only through the schema."
 )
+# The week's subscription limit is shared with everything else you do with Claude: past this part
+# of it, a run stops. Run it again later and it goes on from the saved answers.
+STOP_AT = float(os.environ.get("HISTORY_STOP_AT", "0.8"))
+CHECK_EVERY = 180
+_checked = {"at": 0.0, "used": 0.0}
 stats = {"calls": 0, "cached": 0, "failed": 0, "list_price_usd": 0.0}
 _lock = threading.Lock()
 
@@ -47,19 +53,62 @@ def _binary() -> str:
     return str(newest)
 
 
+class LimitReached(SystemExit):
+    pass
+
+
+def weekly_use() -> float:
+    """The part of the week's subscription limit already used, from 0 to 1."""
+    cmd = [_binary(), "-p", "--model", HAIKU, "--tools", "", "--setting-sources", ""]
+    cmd += ["--strict-mcp-config", "--no-session-persistence", "--verbose"]
+    cmd += ["--output-format", "stream-json", "Say ok"]
+    done = subprocess.run(
+        cmd, capture_output=True, text=True, timeout=120, cwd=tempfile.gettempdir()
+    )
+    used = 0.0
+    for line in done.stdout.splitlines():
+        if '"rate_limit_info"' in line:
+            windows = json.loads(line)["rate_limit_info"].get("unifiedWindows", {})
+            used = max(used, windows.get("seven_day", {}).get("utilization") or 0.0)
+    return used
+
+
+def _stay_within_limit() -> None:
+    with _lock:
+        due = time.time() - _checked["at"] > CHECK_EVERY
+        if due:
+            _checked["at"] = time.time()
+    if due:
+        _checked["used"] = weekly_use()
+        print(f"  (week's limit: {_checked['used']:.0%} used)", flush=True)
+    if _checked["used"] >= STOP_AT:
+        raise LimitReached(f"Stopped at {_checked['used']:.0%} of the week's limit. Run again later.")
+
+
 def ask(
-    prompt: str, schema: dict, *, model: str = HAIKU, effort: str | None = None, run: int = 0
+    prompt: str,
+    schema: dict,
+    *,
+    model: str = HAIKU,
+    effort: str | None = None,
+    run: int = 0,
+    web: bool = False,
 ) -> dict[str, Any]:
-    """One structured answer. `run` separates repeated askings of the same question."""
-    key = hashlib.sha256(
-        json.dumps([SYSTEM, prompt, schema, model, effort, run], sort_keys=True).encode()
-    ).hexdigest()[:24]
+    """One structured answer. `run` separates repeated askings of the same question.
+
+    With `web` the model can search and read pages. It never gets files or a shell: a page could
+    hold instructions meant for it.
+    """
+    question = [SYSTEM, prompt, schema, model, effort, run] + (["web"] if web else [])
+    key = hashlib.sha256(json.dumps(question, sort_keys=True).encode()).hexdigest()[:24]
     cache = CACHE / f"{key}.json"
     if cache.exists():
         with _lock:
             stats["cached"] += 1
         return json.loads(cache.read_text())["answer"]
-    cmd = [_binary(), "-p", "--model", model, "--system-prompt", SYSTEM, "--tools", ""]
+    _stay_within_limit()
+    cmd = [_binary(), "-p", "--model", model, "--system-prompt", SYSTEM]
+    cmd += ["--tools", WEB, "--allowedTools", WEB] if web else ["--tools", ""]
     cmd += ["--strict-mcp-config", "--setting-sources", "", "--no-session-persistence"]
     cmd += ["--output-format", "json", "--json-schema", json.dumps(schema)]
     if effort:
@@ -96,18 +145,19 @@ def ask(
 def ask_all(items: Iterable[Any], fn: Callable[[Any], Any], label: str) -> list[tuple[Any, Any]]:
     """fn over items in parallel. Failures are reported and left out, never hidden."""
     items = list(items)
-    done: list[tuple[Any, Any]] = []
+    done: dict[int, Any] = {}
     if not items:
-        return done
+        return []
     start = time.time()
     with ThreadPoolExecutor(WORKERS) as pool:
-        futures = {pool.submit(fn, item): item for item in items}
+        futures = {pool.submit(fn, item): i for i, item in enumerate(items)}
         for future in as_completed(futures):
             try:
-                done.append((futures[future], future.result()))
+                done[futures[future]] = future.result()
             except RuntimeError as exc:
                 with _lock:
                     stats["failed"] += 1
                 print(f"  [{label}] failed: {exc}", file=sys.stderr, flush=True)
     print(f"  [{label}] {len(done)}/{len(items)} in {time.time() - start:.0f}s", flush=True)
-    return done
+    # In the order asked, not answered, so that a rerun builds the same next questions.
+    return [(items[i], done[i]) for i in sorted(done)]

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from history_evolution import crawl, finalize
+from history_evolution import crawl, finalize, places
 from history_evolution.colours import GREY, colours, kinship
 from history_evolution.config import INHERIT, INHERIT_MOST, world_population
 
@@ -209,3 +209,61 @@ def test_descent_follows_the_strongest_cause_without_circles(graph):
         "y": [{"id": "x", "weight": 0.8}, {"id": "old", "weight": 0.3}],
     }
     assert finalize.descent(g, parents, set()) == {"x": "y", "y": "old"}
+
+
+def test_scoring_sees_the_figures_found_online(graph, monkeypatch):
+    g = graph([event("flood", 1900.0, 1.0), event("quake", 1900.0, 1.0)])
+    for e in g.events.values():
+        e |= {"region": "Europe", "kind": "natural disaster"}
+    asked = []
+
+    def ask(prompt, schema, web=False, **k):
+        asked.append(prompt)
+        if web:
+            return {"facts": "Two million homeless, says a census.", "url": "https://x.org"}
+        return {"items": [{"n": 1, "people": 9e9, "intensity": 50}]}
+
+    monkeypatch.setattr(crawl, "ask", ask)
+    g.look_up(["flood"])
+    assert g.events["flood"]["source"]["url"] == "https://x.org"
+    g.score(["flood"], runs=1)
+    assert "Found online: Two million homeless" in asked[-1]
+    assert g.events["flood"]["people"] == round(world_population(1900))  # never more than everyone
+    g.score(["quake"], runs=1)
+    assert "ound online" not in asked[-1]
+
+
+def test_studying_causes_adds_the_missed_ones_and_informs_the_weighing(graph, monkeypatch):
+    g = graph([event("crisis", 1911.5), event("war", 1914.6)])
+    for e in g.events.values():
+        e["region"] = "Europe"
+    missed = {"name": "crisis", "year": 1911, "strength": "mid", "why": "It hardened the blocs."}
+    asked = []
+
+    def ask(prompt, schema, web=False, **k):
+        asked.append(prompt)
+        if web:
+            return {"notes": "Clark blames the alliances.", "missing": [missed], "url": "x"}
+        return {"items": [{"n": 1, "anyway": 40}]}
+
+    monkeypatch.setattr(crawl, "ask", ask)
+    monkeypatch.setattr(finalize, "ask", ask)
+    monkeypatch.setattr(g, "to_articles", lambda wanted: {name: name for name in wanted})
+    g.study_causes(["war"], {})
+    assert [(k["parent"], k["child"]) for k in g.links] == [("crisis", "war")]
+    assert finalize.weigh(g, g.links)[0]["weight"] == 0.6
+    assert "Clark blames the alliances." in asked[-1]
+
+
+def test_unknown_countries_are_left_out_and_lost_events_are_asked_again(monkeypatch):
+    def ask(prompt, schema):
+        if "flood" in prompt and "quake" in prompt:
+            return {"items": [{"n": 1, "main": ["IN", "ZZ"], "also": ["IN", "BD"]}]}
+        return {"items": [{"n": 1, "main": ["JP"], "also": []}]}
+
+    monkeypatch.setattr(places, "ask", ask)
+    events = [event("flood", 1900.0) | {"region": ""}, event("quake", 1923.0) | {"region": ""}]
+    assert places.touched_countries(events) == {
+        "flood": {"main": ["IN"], "also": ["BD"]},
+        "quake": {"main": ["JP"], "also": []},
+    }

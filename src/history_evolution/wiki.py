@@ -130,6 +130,14 @@ class Resolver:
     def __init__(self, path: Path = CACHE / "resolved.json") -> None:
         self.path = path
         self.known: dict[str, dict | None] = json.loads(path.read_text()) if path.exists() else {}
+        # Articles found to be one event with another. Never saved: the next run decides afresh.
+        self.same: dict[str, str] = {}
+
+    def get(self, name: str) -> dict | None:
+        page = self.known.get(name)
+        while page and page["title"] in self.same:
+            page = page | {"title": self.same[page["title"]]}
+        return page
 
     def resolve(self, names: list[str]) -> dict[str, dict | None]:
         clean = {n: " ".join(n.replace("|", " ").replace("_", " ").split()) for n in names}
@@ -138,4 +146,4 @@ class Resolver:
             self.known.update(_resolve_batch(todo[i : i + PER_REQUEST]))
             self.path.parent.mkdir(parents=True, exist_ok=True)
             self.path.write_text(json.dumps(self.known, ensure_ascii=False, indent=1))
-        return {n: self.known.get(c) for n, c in clean.items()}
+        return {n: self.get(c) for n, c in clean.items()}

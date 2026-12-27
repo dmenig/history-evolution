@@ -19,8 +19,10 @@ header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:10px 
 h1{font:500 25px/1.1 var(--serif);margin:0}
 header p{margin:0;color:var(--soft);font-size:13px;flex:1 1 220px}
 .tools{display:flex;flex-wrap:wrap;gap:8px}
-.tools button,.tools input{height:38px;border:1px solid var(--line);border-radius:6px;background:var(--raise);padding:0 12px}
-.tools input{width:190px;font-size:16px}
+.tools button,.tools input,.tools select{height:38px;border:1px solid var(--line);border-radius:6px;background:var(--raise);padding:0 12px}
+.tools input{width:170px;font-size:16px}
+.tools select{width:180px;font:inherit;color:inherit}
+.tools select.set{background:var(--ink);color:var(--bg)}.tools option,.tools optgroup{background:var(--raise);color:var(--ink)}
 .tools button[aria-pressed=false]{color:var(--soft);background:none}
 i.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:7px}
 #classes{display:flex;gap:4px;padding:5px 16px;border-bottom:1px solid var(--line);overflow-x:auto}
@@ -41,7 +43,6 @@ main{position:relative;overflow:hidden}
 .link{fill:none;stroke-opacity:.09;vector-effect:non-scaling-stroke}
 .link.main{stroke-opacity:.42}.busy .link{stroke-opacity:.05}
 .link.via{stroke-dasharray:4 5}.link.lit{stroke-opacity:.85}
-.span{stroke-width:3;stroke-linecap:round;vector-effect:non-scaling-stroke;pointer-events:none}
 .label{fill:var(--ink);text-anchor:middle;font-weight:500;pointer-events:none;paint-order:stroke;stroke:var(--bg);stroke-linejoin:round}
 .label.in{fill:#15171a;font-weight:600;stroke:none}
 .busy .label:not(.lit){opacity:0}
@@ -82,7 +83,7 @@ td button:hover{text-decoration:underline}
 #help p{margin:0 0 8px}#help p:last-child{margin:0}
 @media(max-width:760px){
   header{padding:8px 16px;gap:8px}h1{font-size:22px}header p{display:none}
-  .tools button,.tools input{height:44px;padding:0 10px}.tools input{width:100%}
+  .tools button,.tools input,.tools select{height:44px;padding:0 10px}.tools{width:100%}.tools input,.tools select{flex:1 1 45%;width:0;font-size:16px}
   #classes{padding:4px 12px}#classes button{height:40px}
   #panel{top:auto;left:0;width:auto;height:58%;border-left:0;border-top:1px solid var(--line);border-radius:14px 14px 0 0}
   #help{left:16px;right:16px}
@@ -107,6 +108,7 @@ td button:hover{text-decoration:underline}
   <h1 id="title">What changed the most lives</h1>
   <p id="hint"></p>
   <div class="tools">
+    <select id="place" aria-label="Show only events that touched one region or country"></select>
     <input id="search" type="search" placeholder="Find an event" list="names" aria-label="Find an event"><datalist id="names"></datalist>
     <button id="listbtn" aria-pressed="false">List</button>
     <button id="helpbtn" aria-pressed="false">How to read</button>
@@ -119,9 +121,9 @@ td button:hover{text-decoration:underline}
     <p><b>Size</b> is a share of humanity: people directly affected × how hard it hit them, out of everyone alive that year.</p>
     <p><b>Left to right</b> is when it began. Busy years are given more room. <b>Rows</b> are where most of the people affected lived.</p>
     <p><b>Colour</b> is lineage: the more one event owes to another, the closer their colours. Grey events have no link to another one here. <b>Icons</b> are the type of event.</p>
-    <p><b>Lines</b> run from cause to consequence, thicker when the cause mattered more. Open an event to see how likely it was to happen anyway without each cause. Small bubbles are there because they set off something big.</p>
-    <p><b>The row of types</b> shows one type alone, with smaller events added. Shift-click to combine several.</p>
-    <p>Figures and links are estimates by an AI model (Claude), good for comparing events and not for quoting. Borders: <a href="https://github.com/Seshat-Global-History-Databank/cliopatria">Cliopatria</a>, CC BY 4.0, simplified.</p>
+    <p><b>Lines</b> run from cause to consequence, thicker when the cause mattered more. Open an event to see how likely it was to happen anyway without each cause. Each cause is judged alone, so these do not add up to 100%. Small bubbles are there because they set off something big.</p>
+    <p><b>The row of types</b> shows one type alone, with smaller events added. Shift-click to combine several. <b>Whole world</b> opens a list of regions and of today's countries: pick one to see only what touched people there. The two work together.</p>
+    <p>Sizes, links and weights are estimates by an AI model (Claude), from figures and historians' views it found online. Each event names its sources. Good for comparing events, not for quoting. Borders: <a href="https://github.com/Seshat-Global-History-Databank/cliopatria">Cliopatria</a>, CC BY 4.0, simplified.</p>
   </div>
   <div id="card"></div>
   <aside id="panel" aria-live="polite"></aside>

@@ -1,5 +1,5 @@
 {
-const { events, regions, first, last } = window.HISTORY;
+const { events, regions, region_of: regionOf, first, last } = window.HISTORY;
 const byId = new Map(events.map(e => [e.id, e]));
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -29,16 +29,24 @@ for (const e of events) e.main = byId.get(e.main); // the strongest cause, which
 const chain = e => { const up = []; for (let o = e.main; o; o = o.main) up.unshift(o); return up; };
 
 // ---------- what is in view ----------
-// Everything, or a lens: one type of event (or a few), with smaller ones the full view has no room for.
-let lens = new Set(), visible = [], seen = new Set(), links = [];
+// Everything, or a lens: one type of event (or a few), one place, or both, with smaller events the
+// full view has no room for. A place is a region, or one of today's countries by its code.
+const slug = r => r.toLowerCase().replace(/[^a-z]+/g, '-');
+const places = new Map(regions.filter(r => r !== 'Worldwide').map(r => [slug(r), r]));
+const countryName = new Intl.DisplayNames(['en'], { type: 'region' });
+for (const c of Object.keys(regionOf)) places.set(c, countryName.of(c));
+const touches = (e, at) => regionOf[at] ? [...e.countries?.main ?? [], ...e.countries?.also ?? []].includes(at)
+  : e.region === places.get(at) || (e.countries?.main ?? []).some(c => regionOf[c] === places.get(at));
+const narrowed = () => lens.size > 0 || !!place;
+let place = '', lens = new Set(), visible = [], seen = new Set(), links = [];
 function look() {
-  visible = events.filter(e => lens.size ? lens.has(e.class) : !e.extra);
+  visible = events.filter(e => !narrowed() ? !e.extra : (!lens.size || lens.has(e.class)) && (!place || touches(e, place)));
   seen = new Set(visible);
   links = visible.flatMap(t => {
     const found = t.parents.filter(p => seen.has(byId.get(p.id))).map(p => ({ s: byId.get(p.id), t, w: p.weight }));
     // In a lens, a cause may act through events of other types: follow the chain up to the next
     // visible event. Its weight is the product of the weights along the way.
-    if (lens.size) {
+    if (narrowed()) {
       const best = new Map(), climb = (e, w, path) => {
         for (const p of e.parents) {
           const o = byId.get(p.id), v = w * p.weight;
@@ -58,7 +66,7 @@ function look() {
 
 // ---------- layout ----------
 const svg = d3.select('#chart'), view = svg.append('g');
-const gBand = view.append('g'), gLink = view.append('g'), gSpan = view.append('g'), gNode = view.append('g'), gIcon = view.append('g'), gLabel = view.append('g');
+const gBand = view.append('g'), gLink = view.append('g'), gNode = view.append('g'), gIcon = view.append('g'), gLabel = view.append('g');
 const gGrid = svg.insert('g', 'g'), gAxis = svg.append('g'), gNames = svg.append('g');
 const defs = svg.append('defs');
 defs.append('marker').attr('id', 'tip').attr('viewBox', '0 0 8 8').attr('refX', 7).attr('refY', 4)
@@ -87,10 +95,12 @@ function layout() {
   let y = 0;
   bands = present.map((r, i) => { const h = worldH * share[i] / sum, b = { name: r, y0: y, y1: y + h }; y += h; return b; });
   const bandOf = new Map(bands.map(b => [b.name, b]));
-  const scale = Math.sqrt(worldW * worldH * 0.13 / (Math.PI * d3.sum(visible, e => e.impact)));
+  // A handful of events should not fill the page: they share less room.
+  const fill = 0.13 * Math.min(1, (visible.length + 4) / 30);
+  const scale = Math.sqrt(worldW * worldH * fill / (Math.PI * d3.sum(visible, e => e.impact)));
   for (const e of visible) {
     const b = bandOf.get(e.region);
-    e.r = Math.max(lens.size ? 6 : 4, Math.min(scale * Math.sqrt(e.impact), (b.y1 - b.y0) / 2 - 3));
+    e.r = Math.max(narrowed() ? 6 : 4, Math.min(scale * Math.sqrt(e.impact), (b.y1 - b.y0) / 2 - 3));
     e.tx = x(e.t0); e.band = b; e.x = e.tx;
     e.y = (b.y0 + b.y1) / 2 + ((d3.randomLcg(e.t0 + e.id.length)() - 0.5) * (b.y1 - b.y0)) * 0.6;
   }
@@ -207,9 +217,6 @@ function relight() {
   view.classed('busy', !!focus);
   gNode.selectAll('g').classed('lit', e => lit.has(e.id)).classed('on', e => focus === e);
   gLink.selectAll('path').classed('lit', l => focus && own(l)).attr('marker-end', l => focus && own(l) ? 'url(#tip)' : null);
-  // How long it lasted, as a line along the time axis.
-  gSpan.selectAll('line').data(seen.has(focus) && focus.t1 - focus.t0 > 0.3 ? [focus] : []).join('line').attr('class', 'span').style('stroke', e => e.color)
-    .attr('x1', e => e.x).attr('x2', e => Math.max(e.x, x(Math.min(e.t1, last + 1)))).attr('y1', e => e.y).attr('y2', e => e.y);
   labels();
 }
 
@@ -264,6 +271,7 @@ const rel = without => l => {
   const inner = `${e ? icon(e.class) : ''}<b>${esc(e ? e.name : l.name)}</b> <small>${e ? Math.floor(e.t0) : l.year}${l.weight ? ` · ${odds(l.weight)} likely without ${without}` : ''}</small>${l.why ? `<em>${esc(l.why)}</em>` : ''}`;
   return e ? `<button class="rel" data-id="${esc(l.id)}">${inner}</button>` : `<div class="rel">${inner}</div>`;
 };
+const found = (what, f) => f ? `<p class="meta">${what}: ${esc(f.text)}${/^https?:\/\//.test(f.url) ? ` <a href="${esc(f.url)}" rel="noopener nofollow">Source</a>` : ''}</p>` : '';
 const section = (title, list, without) => list.length ? `<h3>${title}</h3>${list.map(rel(without)).join('')}` : '';
 function select(id) {
   chosen = id; over = null; $('card').style.display = 'none';
@@ -272,15 +280,17 @@ function select(id) {
   if (e) {
     p.innerHTML = `<button class="x" aria-label="Close">×</button><h2 style="padding-right:36px">${esc(e.name)}</h2>
       <div class="meta">${icon(e.class)} ${dates(e)} · ${esc(e.kind)} · ${esc(e.region)}</div><p>${esc(e.description)}</p>
-      ${seen.has(e) ? '' : `<p class="away">${lens.size ? 'Not in this view.' : 'Too small for this view.'} <button data-lens="${e.extra ? e.class : ''}">See it in ${e.extra ? CLASSES[e.class].toLowerCase() : 'all events'}</button></p>`}
+      ${seen.has(e) ? '' : `<p class="away">${narrowed() ? 'Not in this view.' : 'Too small for this view.'} <button data-lens="${e.extra ? e.class : ''}">See it in ${e.extra ? CLASSES[e.class].toLowerCase() : 'all events'}</button></p>`}
       ${e.main ? `<p class="chain">Traced back: ${chain(e).map(o => `<button data-id="${esc(o.id)}" style="color:${o.color}">${esc(o.name)}</button>`).join(' → ')} → ${esc(e.name)}</p>` : ''}
       <div class="facts"><div><b>${pct(e.impact)}</b><span>of humanity, people × intensity</span></div>
       <div><b>${people(e.people)}</b><span>directly affected</span></div>
       <div><b>${Math.round(e.intensity)}/100</b><span>${feel(e.intensity)}</span></div></div>
+      ${found('Figures found', e.source)}
       ${e.small ? '<p class="meta">Small by itself. It is here for what it set off.</p>' : ''}
       ${e.map ? `<div class="maphead"><h3 style="margin:0">Where, with the borders of ${e.map.year}</h3><button id="mapzoom">World</button></div><div class="map"></div>
       <p class="meta">Hit hardest: ${states(e.map.main) || 'not singled out'}.${e.map.also.length ? ` Also affected: ${states(e.map.also)}.` : ''}</p>` : ''}
       ${section('What caused it', e.parents, 'that')}${section(`Causes before ${first}`, e.before, 'that')}
+      ${found('What historians say', e.causes)}
       ${section('What it led to', e.children, 'this')}${section(`Consequences after ${last}`, e.after, 'this')}
       ${e.part_of ? section('Part of', [{ id: e.part_of }]) : ''}${section('Smaller events inside it', e.parts)}
       <p style="margin-top:20px"><a href="https://en.wikipedia.org/wiki/${encodeURIComponent(e.id.replace(/ /g, '_'))}">Read about it on Wikipedia</a></p>`;
@@ -305,7 +315,7 @@ function center(e) {
 $('panel').addEventListener('click', ev => {
   if (ev.target.closest('.x')) return select(null);
   const b = ev.target.closest('[data-id]'); if (b) return select(b.dataset.id);
-  const to = ev.target.closest('[data-lens]'); if (to) { const id = chosen; setLens(to.dataset.lens ? [to.dataset.lens] : []); select(id); }
+  const to = ev.target.closest('[data-lens]'); if (to) { const id = chosen; setLens(to.dataset.lens ? [to.dataset.lens] : [], ''); select(id); }
 });
 
 // ---------- controls ----------
@@ -326,25 +336,42 @@ $('classes').addEventListener('click', ev => {
   const c = b.dataset.class, add = ev.shiftKey || ev.ctrlKey || ev.metaKey;
   const next = new Set(c && add ? lens : []);
   if (c && lens.has(c) && (add || lens.size === 1)) next.delete(c); else if (c) next.add(c);
-  setLens([...next]);
+  setLens([...next], place);
 });
-// The address keeps the lens (#law, #war+treaty), so a view can be shared and the back button works.
-const fromAddress = () => decodeURIComponent(location.hash.slice(1)).split('+').filter(c => CLASSES[c]);
-function setLens(classes, moved) {
-  lens = new Set(classes);
-  const hash = [...lens].join('+');
-  if (!moved && hash !== fromAddress().join('+')) history.pushState(null, '', hash ? '#' + hash : location.pathname + location.search);
+// The number of events next to each place counts only the types chosen.
+function listPlaces() {
+  const pool = events.filter(e => !lens.size || lens.has(e.class));
+  const counted = [...places].map(([key, name]) => ({ key, name, n: pool.filter(e => touches(e, key)).length })).filter(p => p.n || p.key === place);
+  const group = (label, list) => `<optgroup label="${label}">${list.map(p => `<option value="${p.key}">${esc(p.name)} (${p.n})</option>`).join('')}</optgroup>`;
+  $('place').innerHTML = '<option value="">Whole world</option>' + group('Regions', counted.filter(p => !regionOf[p.key]))
+    + group("Today's countries", counted.filter(p => regionOf[p.key]).sort((a, b) => a.name.localeCompare(b.name)));
+  $('place').value = place;
+}
+$('place').addEventListener('change', ev => setLens([...lens], ev.target.value));
+// The address keeps the view (#law, #war+treaty, #law@IN, #@europe), so it can be shared and the
+// back button works.
+function fromAddress() {
+  const [types, at] = decodeURIComponent(location.hash.slice(1)).split('@');
+  return [types.split('+').filter(c => CLASSES[c]), places.has(at) ? at : ''];
+}
+const address = (classes, at) => [...classes].join('+') + (at ? '@' + at : '');
+function setLens(classes, at, moved) {
+  lens = new Set(classes); place = at;
+  const hash = address(lens, place);
+  if (!moved && hash !== address(...fromAddress())) history.pushState(null, '', hash ? '#' + hash : location.pathname + location.search);
   chosen = over = null; $('panel').style.display = $('card').style.display = 'none';
   look(); titles(); start();
 }
-addEventListener('popstate', () => setLens(fromAddress(), true));
+addEventListener('popstate', () => setLens(...fromAddress(), true));
 function titles() {
   for (const b of $('classes').children) b.setAttribute('aria-pressed', b.dataset.class ? lens.has(b.dataset.class) : !lens.size);
   const on = $('classes').querySelector('[aria-pressed=true]');
   if (on) $('classes').scrollLeft = on.offsetLeft - 60;
   const names = [...lens].map((c, i) => i ? CLASSES[c].toLowerCase() : CLASSES[c]).join(' + ');
-  $('title').textContent = `${names || 'What changed the most lives'}, ${first}–${last}`;
-  $('hint').textContent = `${visible.length} events. ${lens.size ? 'Sizes compare them with each other. Dashed lines go through events of other types.' : `${touch ? 'Tap' : 'Hover or click'} one for its causes and consequences.`}`;
+  listPlaces();
+  $('place').classList.toggle('set', !!place);
+  $('title').textContent = `${[names, places.get(place)].filter(Boolean).join(', ') || 'What changed the most lives'}, ${first}–${last}`;
+  $('hint').textContent = `${visible.length} event${visible.length === 1 ? '' : 's'}. ${!visible.length ? 'Nothing big enough here yet. Try fewer filters.' : narrowed() ? 'Sizes compare them with each other. Dashed lines go through events of other types.' : `${touch ? 'Tap' : 'Hover or click'} one for its causes and consequences.`}`;
   $('list').innerHTML = `<table><thead><tr><th>Event</th><th>Type</th><th>Began</th><th>Region</th><th>Share of humanity</th><th>People affected</th></tr></thead><tbody>${[...visible].sort((a, b) => b.impact - a.impact)
     .map(e => `<tr><td><button data-id="${esc(e.id)}"><i class="dot" style="background:${e.color}"></i>${esc(e.name)}</button></td><td>${CLASSES[e.class]}</td><td>${Math.floor(e.t0)}</td><td>${esc(e.region)}</td><td>${pct(e.impact)}</td><td>${people(e.people)}</td></tr>`).join('')}</tbody></table>`;
 }
@@ -361,6 +388,6 @@ addEventListener('keydown', ev => { if (ev.key === 'Escape') select(null); });
 function start() { layout(); draw(); relight(); fit(); axis(); }
 let size = '';
 const watch = new ResizeObserver(() => { const b = $('chart').getBoundingClientRect(), s = `${Math.round(b.width)}x${Math.round(b.height)}`; if (s !== size) { size = s; start(); } });
-lens = new Set(fromAddress()); look(); titles();
+{ const [types, at] = fromAddress(); lens = new Set(types); place = at; } look(); titles();
 watch.observe($('chart'));
 }

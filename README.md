@@ -1,12 +1,12 @@
 # History evolution
 
-A causal graph of the events that changed the most lives. This first version covers 1890–1950 with about 150 events, plus about 190 smaller ones that show when you look at one type of event alone. The reasoning behind it is in [PHILOSOPHY.md](PHILOSOPHY.md).
+A causal graph of the events that changed the most lives. This first version covers 1890–1950 with about 150 events, plus about 190 smaller ones that show when you look at one type of event or one place. The reasoning behind it is in [PHILOSOPHY.md](PHILOSOPHY.md).
 
 ## Look at it
 
 https://dmenig.github.io/history-evolution/
 
-One type of event has its own address, such as [#law](https://dmenig.github.io/history-evolution/#law) or [#war+treaty](https://dmenig.github.io/history-evolution/#war+treaty).
+One type of event has its own address, such as [#law](https://dmenig.github.io/history-evolution/#law) or [#war+treaty](https://dmenig.github.io/history-evolution/#war+treaty). So does one place, such as [#@IN](https://dmenig.github.io/history-evolution/#@IN) for India, and both together, such as [#war@europe](https://dmenig.github.io/history-evolution/#war@europe).
 
 Or open `docs/index.html` in a browser. It needs no server.
 

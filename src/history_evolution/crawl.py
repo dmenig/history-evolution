@@ -10,7 +10,6 @@ import json
 import re
 from calendar import isleap
 from datetime import date
-from pathlib import Path
 from statistics import median
 from typing import Any
 
@@ -21,21 +20,23 @@ from .config import (
     INHERIT,
     INHERIT_MOST,
     LAST_YEAR,
+    STATE,
     world_population,
 )
 from .llm import ask, ask_all
 from .seeds import seed_names
 from .wiki import Resolver
 
-STATE = Path("data/state.json")
 BATCH = 10
 SCORE_RUNS = 3
+# What to look up: how many were struck, or how many it reached.
+TOLL_KINDS = {"famine", "epidemic", "natural disaster", "genocide or repression", "migration"}
 MAX_ROUNDS = 12
 
 
 def to_year(text: str, *, end: bool = False) -> float | None:
     """'1914-07-28' -> 1914.57. A bare year means its start, or its last day when `end`."""
-    m = re.fullmatch(r"\s*(-?\d{1,4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?\s*", text or "")
+    m = re.fullmatch(r"\s*(-?\d{1,5})(?:-(\d{1,2}))?(?:-(\d{1,2}))?\s*", text or "")
     if not m:
         return None
     year, month, day = int(m[1]), m[2], m[3]
@@ -50,7 +51,16 @@ def to_year(text: str, *, end: bool = False) -> float | None:
 
 def precision(text: str) -> float:
     """How far off a date may be, in years, given how precisely it is written."""
-    return {0: 1.0, 1: 1 / 12}.get((text or "").strip("-").count("-"), 0.0)
+    parts = (text or "").strip().lstrip("-").count("-")
+    year = to_year(text)
+    if parts == 0 and year is not None and year < 1000:
+        return max(1.0, (1000 - year) / 40)  # old dates are rarely known to the year
+    return {0: 1.0, 1: 1 / 12}.get(parts, 0.0)
+
+
+def _alive(year: float) -> str:
+    people = world_population(year)
+    return f"{round(people / 1e7) * 10 if people > 1e8 else round(people / 1e6)} million"
 
 
 def _chunks(items: list, size: int) -> list[list]:
@@ -188,10 +198,13 @@ class Graph:
             text = "\n".join(
                 f"{i}. {e['title']} ({e['start']} to {e['end'] or 'later'}, {e['region']}): "
                 f"{e['description']}"
+                + (f"\n   Found online: {e['source']['text']}" if "source" in e else "")
                 for i, e in enumerate(evs, 1)
             )
-            people = f"{round(world_population(evs[-1]['t0']) / 1e7) * 10} million"
+            people = _alive(evs[-1]["t0"])
             prompt = prompts.SCORE.format(items=text, population=people)
+            if any("source" in e for e in evs):
+                prompt += prompts.SCORE_WITH_FACTS
             return _by_number(ask(prompt, prompts.SCORE_SCHEMA, model=model, run=run), batch)
 
         jobs = [(b, run) for b in batches for run in range(runs)]
@@ -208,6 +221,38 @@ class Graph:
             e["intensity"] = round(median(i for _, i in pairs), 1)
             e["impact"] = median(shares)
             e["impact_range"] = [shares[0], shares[-1]]
+
+    def look_up(self, titles: list[str]) -> None:
+        """Find figures on the web for each event, for `score` to use and for readers to check.
+
+        Finding and judging are apart on purpose: alone with one web page, the model takes the
+        number it finds for the answer, and events stop being comparable.
+        """
+
+        def search(title: str) -> dict:
+            e = self.events[title]
+            item = f"{title} ({e['start']} to {e['end'] or 'later'}, {e['region']}): "
+            wanted = prompts.TOLL if e["kind"] in TOLL_KINDS else prompts.REACH
+            prompt = prompts.FACTS.format(item=item + e["description"], wanted=wanted)
+            return ask(prompt, prompts.FACTS_SCHEMA, web=True)
+
+        for title, r in ask_all(titles, search, "look up"):
+            self.events[title]["source"] = {"text": r["facts"], "url": r["url"]}
+
+    def study_causes(self, titles: list[str], causes: dict[str, list[str]]) -> None:
+        """Read what historians say caused each event: notes for the weighing, and missed causes."""
+
+        def search(title: str) -> dict:
+            e = self.events[title]
+            item = f"{title} ({e['start']}, {e['region']}): {e['description']}"
+            listed = "; ".join(sorted(causes.get(title, []))) or "none"
+            prompt = prompts.CAUSES.format(item=item, listed=listed)
+            return ask(prompt, prompts.CAUSES_SCHEMA, web=True)
+
+        answers = ask_all(titles, search, "study causes")
+        for title, a in answers:
+            self.events[title]["causes"] = {"text": a["notes"], "url": a["url"]}
+        self._link_up([(title, {"parents": a["missing"], "children": []}) for title, a in answers])
 
     # --- importance --------------------------------------------------------
 
@@ -229,7 +274,7 @@ class Graph:
     def whole_of(self, title: str) -> str | None:
         """The larger event this one is a component of, as an article title."""
         name = self.events[title].get("part_of") if title in self.events else None
-        page = self.names.known.get(name) if name else None
+        page = self.names.get(name) if name else None
         return page["title"] if page and page["title"] != title else None
 
     def same_whole(self, a: str, b: str) -> bool:
@@ -249,6 +294,13 @@ class Graph:
             )
 
         answers = ask_all(titles, relatives, "parents and children")
+        self._link_up(answers)
+        self.asked |= {title for title, _ in answers}
+
+    def _link_up(self, answers: list[tuple[str, dict]]) -> None:
+        """Trace the named parents and children to their articles, and add the links."""
+        # Sorted, so that the same answers always lead to the same next questions.
+        answers = sorted(answers, key=lambda a: a[0])
         wanted = {
             link["name"]: link["year"]
             for _, a in answers
@@ -273,7 +325,6 @@ class Graph:
                             "said_by": "child" if side == "parents" else "parent",
                         }
                     )
-            self.asked.add(title)
 
     def settle_wholes(self) -> None:
         """Make sure every 'part of' name points at an article we know about."""

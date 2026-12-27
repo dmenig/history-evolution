@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .config import CLASS_OF, FIRST_YEAR, LAST_YEAR, REGIONS
+from .config import CLASS_OF, FIRST_YEAR, FULL, LAST_YEAR, REGIONS
 
 STR, INT, NUM, BOOL = ({"type": t} for t in ("string", "integer", "number", "boolean"))
 STRENGTH = {"enum": ["minor", "mid", "major"]}
@@ -22,18 +22,30 @@ def rows(**props: dict) -> dict:
 NUMBERS = {"type": "array", "items": INT}
 WINDOW = f"{FIRST_YEAR}-{LAST_YEAR}"
 
+# What only matters once history goes back further than the last two centuries.
+SMALL_WORLD = " (or, before 1500, one person in a thousand alive at the time)" if FULL else ""
+MINUS = "\n- Years BCE are negative, in the same form: -0221, -3100, -10000." if FULL else ""
+OLDER = """- Black Death (first wave, 1346-1353): people 200,000,000, intensity 50
+- Qin unification of China (221 BCE): people 25,000,000, intensity 15
+- Assassination of Julius Caesar: people 300,000, intensity 5
+- COVID-19 pandemic: people 5,000,000,000, intensity 6
+""" if FULL else ""  # fmt: skip
+
 FILTER_SCHEMA = obj(keep=NUMBERS)
 FILTER = f"""Below are numbered Wikipedia article titles. Return the numbers of those that are:
 - a datable event or change (war, epidemic, famine, disaster, invention, law, treaty, revolution,
   movement, mass migration, economic shock, founding of a religion or state), AND
 - began between {FIRST_YEAR} and {LAST_YEAR}, AND
-- directly changed the lives of at least about 300,000 people, anywhere in the world.
+- directly changed the lives of at least about 300,000 people{SMALL_WORLD}, anywhere in the world.
 For an invention, use the year it was invented or first put to use. Leave out people, places, states
 as such, organisations, periods, concepts, academic fields and "History of ..." overviews.
 
 {{titles}}"""
 
 REGION_SCHEMA = rows(name=STR, year=INT)
+TOPIC = """List the events of this type that began between {start} and {end} and directly changed the most
+lives, anywhere in the world: {topic}. Up to 25, biggest first, counting people affected times how hard it hit
+them. Look at every continent. Name each as its English Wikipedia article is titled. Years BCE are negative."""
 REGION = """List the events that began between {start} and {end} and directly changed the most lives in
 this region: {region}. Up to 20, biggest first, counting people affected times how hard it hit them.
 Use a broad idea of event: wars, repression, epidemics, famines, disasters, laws and reforms, inventions
@@ -61,7 +73,7 @@ DESCRIBE = """For each numbered Wikipedia article, describe the event it covers.
   "History of ..." overview.
 - label: the event's name for a chart, at most 32 characters, sentence case, clear on its own.
 - start, end: YYYY, YYYY-MM or YYYY-MM-DD, as precise as is firmly known. For an invention, idea or
-  law, end = start. end = "" only if still going on.
+  law, end = start. end = "" only if still going on.{minus}
 - region: where most of the people directly affected lived; "Worldwide" only if several continents were
   hit about equally.
 - part_of: the title of the ONE larger event this is a component of (a battle -> its war), otherwise "".
@@ -91,8 +103,32 @@ Reference events, to keep the scale fixed:
 - 1923 Great Kanto earthquake: people 4,000,000, intensity 45
 - Women's suffrage in the United States: people 30,000,000, intensity 8
 - Sinking of the Titanic: people 12,000, intensity 75
-
+{older}
 {items}"""
+
+FACTS_SCHEMA = obj(facts=STR, url=STR)
+TOLL = """the dead; the displaced, jailed or ruined; the people who lived where it struck."""
+REACH = """the population of the country or lands where it changed how people lived, were ruled or could work,
+  at that date; how many of them it applied to, or how many used it, within about ten years. Those who fought,
+  marched or voted come second."""
+FACTS = """Find the figures that show how many people this event directly touched, and how hard:
+
+{item}
+
+Search the web and read a page or two. Wikipedia is fine, a historian's or an official count is better.
+- facts: at most 300 characters, plain sentences for readers. Give the figures that exist among: {wanted}
+  Say who gives each. Only what you found: no estimate of your own, no "I", no web address. When no figure exists,
+  say so.
+- url: the page where the main figure is."""
+
+SCORE_WITH_FACTS = """
+
+"Found online" gives figures for the event. Use them, with care: they often count only the dead or those who
+took part. Count everyone whose own life the event changed, as broadly as the reference events do: when a
+regime falls, those who lived under it. But a treaty, an alliance or a signature is not the war or the
+growth that came later, and someone whose life went on as before does not count.
+Often only part of the picture was found: one city, one country, the first months, or no count at all. That is
+not the total. Then go by what you know of how far the event reached, above all for inventions and medicines."""
 
 LINK = obj(name=STR, year=INT, strength=STRENGTH, why=STR)
 EXPAND_SCHEMA = obj(
@@ -110,7 +146,7 @@ Rules
 - NEVER list a component of the event (its battles, phases, sub-campaigns) or the larger event it belongs to.
   A part is not a consequence.
 - A parent starts before the event it causes; a child starts after its cause started.
-- name: exactly as its English Wikipedia article is titled. year: when it started.
+- name: exactly as its English Wikipedia article is titled. year: when it started.{minus}
 - strength: major = without it, the other event would not have happened or would be unrecognisable;
   mid = clearly shaped it; minor = contributed.
 - why: one plain sentence, at most 160 characters, saying HOW the one led to the other.
@@ -190,6 +226,34 @@ anyway = that probability, 0 to 100. 0: B was impossible or meaningless without 
 
 {items}"""
 
+CAUSES_SCHEMA = obj(
+    notes=STR,
+    missing={"type": "array", "items": obj(name=STR, year=INT, strength=STRENGTH, why=STR)},
+    url=STR,
+)
+CAUSES = """Find what historians say caused this event:
+
+{item}
+
+Causes already listed: {listed}
+
+Search the web and read a page or two: a "Causes" or "Background" section, an encyclopedia, a historian's
+review.
+- notes: at most 400 characters, plain sentences for readers. Which causes historians hold essential, which
+  they call secondary or a mere trigger, and where they disagree. Name who says it. Only what you found: no
+  opinion of your own, no "I", and nothing about a cause you found no view on.
+- missing: up to 3 specific, datable events that historians name as a main cause and that are not listed,
+  under their English Wikipedia title. Never a part of the event, a condition, a person or a period. Often none.
+  strength: major = without it, the event would not have happened; mid = clearly shaped it; minor = contributed.
+  why: one plain sentence, at most 160 characters, saying HOW it led to the event.
+- url: the page that helped most."""
+
+WEIGH_WITH_NOTES = """
+
+What historians say, found online: {notes}
+Use it where it bears on the question. It is one source among others, and its silence on a cause proves
+nothing."""
+
 MAP_SCHEMA = rows(n=INT, main=NUMBERS, also=NUMBERS)
 MAP = """These states and territories existed in {year}:
 {states}
@@ -200,3 +264,23 @@ name them when their people were affected. Use broad entries (such as "British A
 one covering the place. Leave both empty rather than guess.
 
 {items}"""
+
+CODES = {"type": "array", "items": STR}
+PLACES_SCHEMA = rows(n=INT, main=CODES, also=CODES)
+PLACES = """For each numbered event, say in which of TODAY'S countries people were directly affected at the time.
+Use two-letter ISO 3166 codes (GB for the United Kingdom, XK for Kosovo).
+
+main = where most of the people affected lived or it hit hardest. also = where people were clearly affected
+too, in numbers that matter.
+- Go by where people lived, in today's borders: an event across the British Raj gives IN, PK and BD, but one
+  in Bengal gives BD and IN only; one in Austrian Galicia gives PL and UA, not AT.
+- A country that only decided, signed or paid from afar is left out, unless its own people's lives changed.
+- For an event that touched the whole world, main = the countries hit hardest (up to 15), also = every other
+  country clearly affected (up to 60).
+
+{items}"""
+
+# Filled in here, so that the text of the 1890-1950 edition, and its saved answers, stay the same.
+DESCRIBE = DESCRIBE.replace("{minus}", MINUS)
+EXPAND = EXPAND.replace("{minus}", MINUS)
+SCORE = SCORE.replace("{older}", OLDER)

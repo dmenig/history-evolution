@@ -13,7 +13,7 @@ Understand all of history from one picture. It is the counterpart of the music e
 - **The graph completes itself.** Start from a list, ask every event for its parents and children, add the new ones, and repeat until nothing new needs adding.
 - **Every event can be explored.** Hovering or opening one shows what happened, its parents, its children, and the countries it touched, drawn with the borders of that time.
 - **Causes have weights.** The weight of a cause is how much less likely the event would have been without it.
-- **History through one lens.** One type of event can be looked at alone, to follow wars, laws or inventions across the period.
+- **History through one lens.** One type of event can be looked at alone, to follow wars, laws or inventions across the period. So can one region or one country, and the two combine: laws in India, wars in Africa.
 - **Built cheaply.** Haiku does the bulk of the work from the command line, on a Claude subscription.
 - **Start small.** A first version covers 1890–1950 with about 150 events. If it helps, the full version aims for about 4,000.
 
@@ -39,7 +39,7 @@ Asked from memory, an event forgets some of its own causes. So once the list is 
 ### A cause weighs what its absence would have changed
 "Major" or "minor" cause means something different to everyone. So each cause gets a question with an actual answer: had this one event never happened, everything before it staying the same, how likely was the consequence to happen anyway, at about the same time and scale? If the answer is 10%, the cause weighs 90%.
 
-All the causes of one event are judged together, so they are compared with each other, and three times, so that the middle answer counts. They do not add up to 100%: an event can need several causes at once, or have had many ways of happening. That is why a famous spark can weigh less than a slow pressure behind it. A cause that hardly changed the odds is no cause, and is dropped.
+All the causes of one event are judged together, so they are compared with each other, and three times, so that the middle answer counts. Each weight stands alone between 0 and 1, and they are not shares of a total: an event that needed three causes at once gives all three a weight close to 1, and one that was coming anyway gives none much weight. That is why a famous spark can weigh less than a slow pressure behind it. A cause that hardly changed the odds is no cause, and is dropped.
 
 The weights then drive everything else: how thick a line is, how much importance a cause inherits from what it set off, and the colours.
 
@@ -53,7 +53,14 @@ No complete list of events exists. The start is Wikipedia's curated "vital artic
 Time runs left to right, and each world region has its own band, so the vertical position means something. Countries appear on the map, in their borders of the time.
 
 ### The cheap model does the bulk, a stronger one checks the top
-Haiku finds, scores and links everything, and gives each score three times so that the middle one counts. Sonnet re-scores the biggest events, where a mistake would show most.
+Haiku finds, scores and links everything, and gives each score three times so that the middle one counts. Sonnet does the biggest events, where a mistake would show most.
+
+### It reads before it judges
+Exploring happens from memory, because thousands of quick estimates are enough to tell a big event from a small one. Once an event is on the page, two things are looked up on the web: figures (how many died or fled, or how many people a law, a regime or an invention reached), and what historians say caused it. Both are shown with their source. This moves some events in or out, and brings in causes nobody had named, so it is repeated until every event shown has been checked.
+
+Looking up and judging are separate steps. When the model did both at once, it took the first number on the page for the answer: the February Revolution shrank to its 1,300 dead, out of a country of 160 million that lost its regime. So the web step only collects, and the events are then scored side by side with the figures at hand.
+
+A source that does not mention a cause proves nothing against it. Causes are only weighed down by what historians say.
 
 ### Colour is lineage, icons are types
 As in the music graph, colour depends on where an event comes from. The rule is that the more one event owes to another, the closer their colours should be, and that events with nothing in common should look different. No simple formula does both well, so the colours are solved for: linked events pull each other together in proportion to the weight of the link, unrelated ones push each other apart, and the colours are where this settles. It takes every cause into account, not only the strongest. Lightness varies as well as hue, so that it also works for colour-blind readers. Events linked to nothing are grey.
@@ -61,13 +68,15 @@ As in the music graph, colour depends on where an event comes from. The rule is 
 The first version coloured events by type, with only three types. That said little about how history connects, and "change" covered too much. There are now ten types, each with its own icon: war, uprising, repression, rule and occupation, treaty and new state, law and reform, economy, famine and disease and disaster, invention, ideas and movements.
 
 ### A lens goes deeper instead of hiding the rest
-Fading everything but the inventions would leave six bubbles on an empty page. Looking at one type redraws the picture around it: smaller events come in that the full view has no room for, and sizes are compared within the type. Colours stay the same as in the full view.
+Fading everything but the inventions would leave six bubbles on an empty page. Looking at one type or one place redraws the picture around it: smaller events come in that the full view has no room for, and sizes are compared within the view. Colours stay the same as in the full view.
+
+The map shows the states of the time, but the list of countries is today's, because people look for Pakistan or Czechia and not for the British Raj or Austria-Hungary. An event belongs to a country when people living on its present land were directly affected. Sizes remain a share of humanity, so in the view of a small country the world wars still tower over its own events.
 
 Causes rarely stay within one type: a law leads to a war that leads to a law. When the chain between two visible events goes through hidden ones, a dashed line joins them, and its weight is what is left after multiplying the weights along the way.
 
 ## What to keep in mind when reading it
 
-- **The numbers are estimates by a language model,** steadied by fixed reference events and repeated asking. Read them as orders of magnitude, good for comparing, not for quoting.
+- **The numbers are estimates by a language model,** steadied by fixed reference events and by figures found online. A source gives a death toll or a number of displaced; how many more lives changed, and how much, is still the model's estimate. Read them as orders of magnitude, good for comparing, not for quoting.
 - **The reference events are a judgement call.** Changing them moves everything else.
 - **Small peoples weigh little.** Sizing by share of humanity favours China, India, Russia and the world wars. An atrocity that destroyed a small people can fall below the cutoff. That follows from the choice of measure and says nothing about how grave it was.
 - **What builds up slowly is hard to see.** Colonial rule or the spread of schooling has no single date, so it shows less than a war does. Events that began before the period are left out even when they went on into it.
