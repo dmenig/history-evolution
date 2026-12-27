@@ -66,7 +66,7 @@ function look() {
 
 // ---------- layout ----------
 const svg = d3.select('#chart'), view = svg.append('g');
-const gBand = view.append('g'), gLink = view.append('g'), gNode = view.append('g'), gIcon = view.append('g'), gLabel = view.append('g');
+const gBand = view.append('g'), gLink = view.append('g'), gNode = view.append('g'), gIcon = view.append('g'), gLead = view.append('g'), gLabel = view.append('g');
 const gGrid = svg.insert('g', 'g'), gAxis = svg.append('g'), gNames = svg.append('g');
 const defs = svg.append('defs');
 defs.append('marker').attr('id', 'tip').attr('viewBox', '0 0 8 8').attr('refX', 7).attr('refY', 4)
@@ -163,7 +163,7 @@ function labels() {
   for (const b of bands) { const y0 = T.invertY(Math.max(T.applyY(b.y0) + 18, 18)); taken.push([T.invertX(6), y0 - size, T.invertX(20 + b.name.length * 7.4), y0 + pad]); }
   const order = [...visible].sort((a, b) => (b === focus) - (a === focus) || lit.has(b.id) - lit.has(a.id) || b.r - a.r);
   const solid = focus ? order.filter(e => lit.has(e.id)) : order;
-  const show = [], icons = [];
+  const show = [], icons = [], leads = [];
   for (const e of visible) e.named = false;
   for (const e of order) {
     if (focus && !lit.has(e.id)) break;
@@ -178,7 +178,11 @@ function labels() {
     }
     const w = e.name.length * size * 0.56;
     const spots = [[e.x, e.y + e.r + size * 1.05], [e.x, e.y - e.r - size * 0.35], [e.x + e.r + w / 2 + pad, e.y + size * 0.35], [e.x - e.r - w / 2 - pad, e.y + size * 0.35]];
-    if (focus) for (const n of [1.2, 2.4]) spots.push([e.x, e.y + e.r + size * (1.05 + n)], [e.x, e.y - e.r - size * (0.35 + n)]);
+    // A highlighted event always gets its name: search further and further away, with a thin line
+    // back to the event when the name ends up far from it.
+    if (focus) for (let far = 1.2; far < 16; far += 1.2) for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+      spots.push([e.x + dx * (e.r + w / 2 + pad + (dy ? 0 : far * size)), e.y + (dy ? dy * (e.r + far * size) + size * (dy > 0 ? 1.05 : -0.35) : size * 0.35)]);
+    }
     const clear = ([cx, cy]) => {
       const box = [cx - w / 2, cy - size * 0.85, cx + w / 2, cy + size * 0.2];
       if (T.applyY(box[3]) > H - 32 || T.applyY(box[1]) < 2 || T.applyX(box[0]) < 2 || T.applyX(box[2]) > W - 2) return false;
@@ -190,7 +194,13 @@ function labels() {
     const [cx, cy] = free || spots[0];
     taken.push([cx - w / 2 - pad, cy - size, cx + w / 2 + pad, cy + pad]);
     show.push({ e, text: e.name, key: e.id, cx, cy });
+    if (focus) {
+      // From the edge of the bubble to the nearest point of the name.
+      const tx = Math.max(cx - w / 2, Math.min(e.x, cx + w / 2)), ty = cy < e.y ? cy + size * 0.2 : Math.max(e.y, cy - size * 0.85), gap = Math.hypot(tx - e.x, ty - e.y);
+      if (gap > e.r + size) leads.push({ e, x1: e.x + (tx - e.x) / gap * e.r, y1: e.y + (ty - e.y) / gap * e.r, x2: tx, y2: ty });
+    }
   }
+  gLead.selectAll('line').data(leads, d => d.e.id).join('line').attr('class', 'lead').attr('x1', d => d.x1).attr('y1', d => d.y1).attr('x2', d => d.x2).attr('y2', d => d.y2);
   gLabel.selectAll('text').data(show, d => d.key).join('text').attr('class', d => 'label' + (d.inside ? ' in' : '') + (lit.has(d.e.id) ? ' lit' : ''))
     .attr('x', d => d.cx).attr('y', d => d.cy).attr('font-size', size).attr('stroke-width', 3.5 / k).text(d => d.text);
   for (const e of visible) if (!e.named && e.r * k >= 6.5) icons.push({ e, s: Math.min(e.r * 1.25, 24 / k), x: e.x, y: e.y });
