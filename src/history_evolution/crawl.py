@@ -34,6 +34,12 @@ SCORE_RUNS = 1  # Sonnet repeats itself almost exactly; a less steady model need
 # What to look up: how many were struck, or how many it reached.
 TOLL_KINDS = {"famine", "epidemic", "natural disaster", "genocide or repression", "migration"}
 MAX_ROUNDS = 12
+# Kinds of event that arrive in the world, where articles overlap most.
+ARRIVALS = {
+    "invention or discovery", "slow change in how people live", "social or economic system",
+    "economic change",
+}  # fmt: skip
+TIDY_WINDOW, TIDY_OVERLAP, TIDY_BIGGEST = 100, 40, 400
 # Which scoring rule the saved scores follow. When the rule changes, everything is scored again.
 SCALE = hashlib.sha256(prompts.SCORE.encode()).hexdigest()[:12]
 
@@ -95,6 +101,7 @@ class Graph:
         self.unmatched: dict[str, int] = saved.get("unmatched", {})
         self.scale: str = saved.get("scale", "")
         self.names = Resolver()
+        self.names.same = {t: e["same_as"] for t, e in self.events.items() if "same_as" in e}
 
     def save(self) -> None:
         STATE.parent.mkdir(parents=True, exist_ok=True)
@@ -267,6 +274,67 @@ class Graph:
             self.events[title]["causes"] = {"text": a["notes"], "url": a["url"]}
         self._link_up([(title, {"parents": a["missing"], "children": []}) for title, a in answers])
 
+    # --- one event once ----------------------------------------------------
+
+    def tidy(self, titles: list[str]) -> None:
+        """Take out general subjects, and merge the articles that are about one and the same event.
+
+        Events settled in an earlier round stay, so that the graph does not change under its links.
+        """
+        titles = sorted(titles, key=lambda t: (self.events[t]["t0"], t))
+        arrivals = [t for t in titles if self.events[t]["kind"] in ARRIVALS]
+        others = [t for t in titles if self.events[t]["kind"] not in ARRIVALS]
+        # Twins are neighbours in time, or share a name, or are both big.
+        orders = [arrivals, others, sorted(titles)]
+        biggest = sorted(arrivals, key=lambda t: -self.events[t].get("impact", 0))[:TIDY_BIGGEST]
+        orders.append(sorted(biggest, key=lambda t: (self.events[t]["kind"], self.events[t]["t0"])))
+
+        def judge(batch: list[str]) -> list[tuple[str, dict]]:
+            text = "\n".join(
+                f"{i}. {t} ({self.events[t]['start']}): {self.events[t]['description']}"
+                for i, t in enumerate(batch, 1)
+            )
+            return _by_number(ask(prompts.TIDY.format(items=text), prompts.TIDY_SCHEMA), batch)
+
+        fresh = {t for t in titles if not self.events[t].get("settled")}
+        for order in orders:
+            left = [t for t in order if self.events[t]["status"] == "in"]
+            starts = range(0, max(1, len(left) - TIDY_OVERLAP), TIDY_WINDOW - TIDY_OVERLAP)
+            windows = [w for i in starts if fresh.intersection(w := left[i : i + TIDY_WINDOW])]
+            for batch, got in ask_all(windows, judge, "tidy"):
+                for title, r in got:
+                    self._take_out(title, r, batch, fresh)
+        for t in fresh:
+            self.events[t]["settled"] = True
+        out = [self.events[t]["status"] for t in fresh]
+        print(f"  {out.count('same')} merged, {out.count('subject')} general subjects out", flush=True)
+        for link in self.links:
+            for side in ("parent", "child"):
+                while link[side] in self.names.same:
+                    link[side] = self.names.same[link[side]]
+        self.links = [link for link in self.links if link["parent"] != link["child"]]
+
+    def _take_out(self, title: str, r: dict, batch: list[str], fresh: set[str]) -> None:
+        event = self.events[title]
+        if r["verdict"] == "subject":
+            if title in fresh and event["status"] == "in":
+                event["status"] = "subject"
+            return
+        keep = batch[r["of"] - 1] if 1 <= r["of"] <= len(batch) else title
+        if title not in fresh:
+            title, keep = keep, title
+        while keep in self.names.same:
+            keep = self.names.same[keep]
+        event = self.events[title]
+        if (
+            title in fresh
+            and title != keep
+            and event["status"] == "in"
+            and self.events[keep]["status"] == "in"
+        ):
+            event |= {"status": "same", "same_as": keep}
+            self.names.same[title] = keep
+
     # --- importance --------------------------------------------------------
 
     def importance(self, links: list[dict] | None = None) -> dict[str, float]:
@@ -366,6 +434,8 @@ def crawl(rounds: int = MAX_ROUNDS) -> Graph:
         g.save()
     for n in range(1, rounds + 1):
         g.score(g.unscored())
+        g.tidy([t for t, v in g.importance().items() if v >= CRAWL_CUTOFF])
+        g.save()
         value = g.importance()
         todo = [t for t, v in value.items() if v >= CRAWL_CUTOFF and t not in g.asked]
         kept = sum(v >= CRAWL_CUTOFF for v in value.values())

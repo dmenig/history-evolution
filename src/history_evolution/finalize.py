@@ -36,42 +36,6 @@ WEIGHT_RUNS = 1  # like SCORE_RUNS
 NEARBY = 120
 
 
-def merge_same(g: Graph, titles: list[str]) -> dict[str, str]:
-    """{dropped: kept} for events that are one happening under two articles."""
-    titles = sorted(titles, key=lambda t: g.events[t]["t0"])
-    # Overlapping windows, so that neighbours in time always meet in at least one list.
-    windows = [titles[i : i + 60] for i in range(0, max(1, len(titles) - 20), 40)]
-
-    def pairs(batch: list[str]) -> list[tuple[str, str]]:
-        text = "\n".join(
-            f"{i}. {t} ({g.events[t]['start']} to {g.events[t]['end']}): "
-            f"{g.events[t]['description']}"
-            for i, t in enumerate(batch, 1)
-        )
-        items = ask(prompts.SAME.format(items=text), prompts.SAME_SCHEMA)["items"]
-        ok = range(1, len(batch) + 1)
-        return [(batch[r["drop"] - 1], batch[r["keep"] - 1]) for r in items
-                if r["keep"] in ok and r["drop"] in ok and r["keep"] != r["drop"]]  # fmt: skip
-
-    same: dict[str, str] = {}
-    for _, got in ask_all(windows, pairs, "same event twice"):
-        for drop, keep in got:
-            while keep in same:
-                keep = same[keep]
-            if drop != keep and drop not in same and not g.same_whole(drop, keep):
-                same[drop] = keep
-    for drop, keep in same.items():
-        print(f"  merged: {drop} -> {keep}")
-        del g.events[drop]
-    for link in g.links:
-        for side in ("parent", "child"):
-            while link[side] in same:
-                link[side] = same[link[side]]
-    g.links = [link for link in g.links if link["parent"] != link["child"]]
-    g.names.same |= same
-    return same
-
-
 def connect(g: Graph, jobs: list[tuple[str, tuple[str, ...]]]) -> None:
     """Show an event a list of others, and let it pick its causes and consequences there.
 
@@ -138,7 +102,7 @@ def merge_links(g: Graph) -> dict[tuple[str, str], dict]:
     merged: dict[tuple[str, str], dict] = {}
     for link in g.links:
         a, b = g.events.get(link["parent"]), g.events.get(link["child"])
-        if not a or not b or "not an event" in (a["status"], b["status"]):
+        if not a or not b or {a["status"], b["status"]} - {"in", "outside"}:
             continue
         if g.same_whole(a["title"], b["title"]):
             continue
@@ -267,7 +231,7 @@ def finalize(target: int = TARGET_EVENTS) -> dict:
     g = Graph()
     g.score(g.unscored())
     # Only events that could end up on the page: by themselves, or for what they set off.
-    merge_same(g, [t for t, v in g.importance().items() if v >= CRAWL_CUTOFF / 2])
+    g.tidy([t for t, v in g.importance().items() if v >= CRAWL_CUTOFF])
     value = g.importance()
     worthy = by_date(g, {t for t in value if deserves_bubble(g, t, value)})
     connect(g, [(t, around(g, t, value, worthy)) for t in worthy])

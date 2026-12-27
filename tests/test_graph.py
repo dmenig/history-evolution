@@ -1,3 +1,5 @@
+import re
+
 import numpy as np
 import pytest
 
@@ -133,11 +135,21 @@ def test_merging_duplicates_moves_their_links_and_parts(graph, monkeypatch):
         ],
         [link("cause", "revolution"), link("cause", "civil war"), link("civil war", "revolution")],
     )
-    # Shown in order of date: cause, civil war, revolution.
-    answer = {"items": [{"keep": 2, "drop": 3}]}
-    monkeypatch.setattr(finalize, "ask", lambda *a, **k: answer)
-    assert finalize.merge_same(g, list(g.events)) == {"revolution": "civil war"}
-    assert "revolution" not in g.events
+    for e in g.events.values():
+        e["kind"] = "war"
+
+    def ask(prompt, schema):
+        n = {m[2]: int(m[1]) for m in re.finditer(r"^(\d+)\. (.+?) \(", prompt, re.M)}
+        both = "revolution" in n and "civil war" in n
+        rows = [{"n": n["revolution"], "verdict": "same", "of": n["civil war"]}] if both else []
+        return {"items": rows + [{"n": n["battle"], "verdict": "subject", "of": 0}]}
+
+    monkeypatch.setattr(crawl, "ask", ask)
+    g.events["battle"]["settled"] = True  # decided in an earlier round, so it stays
+    g.tidy(list(g.events))
+    assert g.events["revolution"]["status"] == "same"
+    assert g.events["battle"]["status"] == "in"
+    assert "revolution" not in g.importance()
     assert {(x["parent"], x["child"]) for x in g.links} == {("cause", "civil war")}
     assert g.whole_of("battle") == "civil war"
 

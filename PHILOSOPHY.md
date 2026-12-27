@@ -25,7 +25,7 @@ Impact is people affected × intensity, divided by everyone who lived during the
 ### Only direct effects are counted, for as long as they last
 The people affected by an event are those whose life the event itself changed, however long it went on. A slave trade that lasted three centuries counts all three. An invention, a law or an idea with no end date counts its first hundred years. Such an event is compared with everyone who lived over those same years, since a century sees many more people than any one day. A change of regime or of law reaches everyone who lives under it, most of them lightly.
 
-What came through another event is never included. The people caught in a war belong to the war, and none of them to the treaty or the shot that led to it. The model scoring an event is told to leave its consequences out, because it would weigh them differently each time. If an event matters through what it led to, that is worked out from the links and their weights, by one rule that is the same for all: it is credited with a part of each later event, as large as what that event owes to it.
+What came through another event is never included. The people caught in a war belong to the war, and none of them to the treaty or the shot that led to it. The transistor does not get the credit for every phone either: people met it inside the phone. The model scoring an event is told to leave its consequences out, because it would weigh them differently each time. If an event matters through what it led to, that is worked out from the links and their weights, by one rule that is the same for all: it is credited with a part of each later event, as large as what that event owes to it.
 
 The page shows both. Bubbles are sized by direct effects, and one button switches to direct effects plus consequences, where the assassination of Franz Ferdinand turns from a speck into one of the largest events there are.
 
@@ -56,7 +56,7 @@ All the causes of one event are judged together, so they are compared with each 
 The weights then drive everything else: how thick a line is, how much importance a cause inherits from what it set off, and the colours.
 
 ### Wikipedia decides what is one event
-The same event has many names. Each name is traced to its Wikipedia article, and one article is one event. Something with no article does not get in. Wikipedia also has separate articles for what is really one happening, such as a conference and the agreement it signed; those are merged.
+The same event has many names. Each name is traced to its Wikipedia article, and one article is one event. Something with no article does not get in. Wikipedia also has separate articles for what is really one happening, such as a conference and the agreement it signed, or electrification, the electrical grid and mains electricity; those are merged. Articles about a general subject, such as information technology or taxation, are left out: like a period, a subject never happened.
 
 ### The starting list is a mix
 No complete list of events exists. The start is Wikipedia's curated "vital articles", filtered down to real events, plus the biggest events asked for region by region. The second part is there because the first leans towards the West.

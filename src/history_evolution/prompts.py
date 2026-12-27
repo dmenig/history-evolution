@@ -114,7 +114,9 @@ half million, never 2.5.
 DIRECT effects only. When the event acted through another event (a war it triggered, a famine or a revolt that
 followed, an empire, a movement or an invention it made possible), the people touched by that other event
 are NOT counted here: they are counted there, and the link between the two is kept elsewhere. Ask of each
-person: did this event itself reach them? Fame and historical importance do not count.
+person: did this event itself reach them? Fame and historical importance do not count. In the same way, an
+invention that works inside another one (a transistor in a phone, a protocol in the web) reached people
+through that other one: count only those who worked with it knowingly.
 A change of regime, ruler, law, borders, or social or economic system does reach everyone who lived under it,
 most of them lightly. A book or an idea reaches those who read it, were taught it or lived by it;
 the laws, regimes and wars it inspired are other events.
@@ -130,6 +132,9 @@ Reference events, to keep the scale fixed:
 - Black Death (first wave): people 200,000,000, intensity 50
 - Atlantic slave trade (1526-1867): people 40,000,000, intensity 75 (the enslaved, and the communities raided)
 - Partition of India: people 60,000,000, intensity 45
+- COVID-19 pandemic: people 7,500,000,000, intensity 9
+- Motor cars (first century): people 3,000,000,000, intensity 8
+- Transistor (since 1947): people 20,000,000, intensity 8 (NOT the radios, computers and phones built with it)
 - Haber process (first century): people 4,000,000,000, intensity 10 (those fed by its fertiliser)
 - Printing press (first century): people 60,000,000, intensity 6 (readers, and those read to; NOT the
   Reformation)
@@ -234,12 +239,27 @@ Rules
   other countries. Two events that only share a cause are not linked to each other.
 - An influence that is debated may stay, as minor or mid. Return empty lists rather than stretch."""
 
-SAME_SCHEMA = rows(keep=INT, drop=INT)
-SAME = """These events may include the same happening listed twice, under two names or two ways of framing it
-(a civil war and "the revolution" fought as that war; a conference and the agreement it signed; a series of
-plans and its first plan; a surrender and the day that marks it). List such pairs only: keep = the
-number of the better known, more specific one; drop = the other. A part and its whole, a cause and its
-consequence, or two events of the same kind are NOT the same. Most lists have none or very few.
+TIDY_SCHEMA = rows(n=INT, verdict={"enum": ["subject", "same"]}, of=INT)
+TIDY = """These entries are candidates for a graph of events that lead to one another. An entry earns its place when
+something particular happened or began: a war, a law, an invention, the publication of a book, the birth of an
+idea or a system, one definite slow change. List ONLY the entries to take out, by number, with the reason:
+
+- "subject" (of = 0): a general subject that never began at some moment and stands for many separate events: a
+  field or category (information technology, home appliances, taxation, malaria), an industry, a
+  statistic (world population, infant mortality), an age or period, a feature found in all societies.
+  NOT a subject: a chain of wars or conquests (the Warring States, the Muslim conquests in India), a crisis, a
+  pandemic, or a system or idea that took hold at some time (colonialism, capitalism, absolute monarchy).
+- "same" (of = the number of the entry to keep): the same happening or the same change as another entry.
+  It has another name (a civil war and "the revolution" fought as that war; a conference and the agreement it
+  signed), is a narrower or wider version of it (freight trains and railways; mains electricity, the
+  electrical grid and electrification), one of its technical components that people never met by itself (a
+  protocol inside the internet), or one country's or region's share of it (the Black Death in France).
+  Keep the entry that names the whole: the wider one when one contains the other, else the better known.
+
+NOT the same: a cause and its consequence (a volcanic winter and the cold centuries after it; a financial crash
+and the recession that followed); a law or measure and what it answered (a lockdown and the pandemic); a distinct invention that people used by itself (the washing machine,
+the telephone); a battle or campaign and its war; a book and the idea or regime it inspired; two events of the
+same kind. When in doubt leave the entry in. Look at every entry, there are often several to take out.
 
 {items}"""
 
