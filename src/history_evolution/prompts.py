@@ -35,8 +35,9 @@ FILTER = f"""Below are numbered Wikipedia article titles. Return the numbers of 
 - changed the lives of at least about 300,000 people{SMALL_WORLD}, anywhere in the world, by itself or, for
   an idea or a book, through what it inspired.
 For an invention, use the year it was invented or first put to use. For an idea, a system or a slow change, use the
-time it was set out, took hold or set in. Leave out people, places, states as such, organisations, academic fields and
-"History of ..." overviews.
+time it was set out, took hold or set in. Leave out people, places, states as such, organisations, academic fields,
+"History of ..." overviews, and periods: a stretch of time (the Middle Ages, the Victorian era, the interwar
+period) is a label, and only what happened in it counts.
 
 {{titles}}"""
 
@@ -84,8 +85,11 @@ DESCRIBE = """For each numbered Wikipedia article, describe the event it covers.
   hold: answer true, and describe that. A book known above all for describing a slow change (Bowling Alone: the
   fading of community life in the United States) stands for that change: describe the change, from when it set
   in. A book known for what it set off stays the book. False only for a person, a place, an ethnic
-  group, an organisation or party as such, a state with no particular change, a field of study, or a list or
-  "History of ..." overview.
+  group, an organisation or party as such, a state with no particular change, a field of study, a list or
+  "History of ..." overview, or a period. A period (the Middle Ages, the Victorian era, the Edo period, the
+  Roaring Twenties) is a label for a stretch of time, in which many separate things happened. An article named
+  like a period still counts when it is about one thing that happened: a chain of wars (the Warring States), a
+  crisis, a movement of ideas (the Enlightenment).
 - label: the event's name for a chart, at most 32 characters, sentence case, clear on its own.
 - start, end: YYYY, YYYY-MM or YYYY-MM-DD, as precise as is firmly known. For an invention, idea or
   law, end = start. end = "" only if still going on. An idea, a system or a change that grew slowly starts
@@ -182,7 +186,8 @@ Rules
 - Each must have a date and must have changed many lives, by itself or through what it set off. An idea, a
   book, a religion, the birth of a system (capitalism, serfdom) or a slow change in how people live (moving to
   cities, losing community life) counts. Never a person, a state, an
-  institution or a vague condition.
+  institution or a vague condition. Never a period either: a stretch of time causes nothing, so name what
+  happened during it.
 - Look beyond politics and beyond the country: ideas and the books that carried them, inventions, disease,
   trade, migration, reforms.
 - Look for influence by example: an election, a revolution, a law, a crisis or a movement that inspired,
@@ -295,7 +300,7 @@ review.
   opinion of your own, no "I", and nothing about a cause you found no view on.
 - missing: up to 3 specific, datable events that historians name as a main cause and that are not listed,
   under their English Wikipedia title. An idea, a book or the birth of a system counts, and so does an event
-  abroad that set an example. Never a part of the event, a vague condition or a person. Often none.
+  abroad that set an example. Never a part of the event, a vague condition, a period or a person. Often none.
   strength: major = without it, the event would not have happened; mid = clearly shaped it; minor = contributed.
   why: one plain sentence, at most 160 characters, saying HOW it led to the event.
 - url: the page that helped most."""

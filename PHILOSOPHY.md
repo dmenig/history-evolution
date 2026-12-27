@@ -30,7 +30,7 @@ What came through another event is never included. The people caught in a war be
 The page shows both. Bubbles are sized by direct effects, and one button switches to direct effects plus consequences, where the assassination of Franz Ferdinand turns from a speck into one of the largest events there are.
 
 ### Ideas and slow changes count from when they took hold
-Capitalism has no birthday and nobody declared the decline of community life, but both changed how people live and what happened next. They enter as events that start when most historians say they took shape. Asked for "the biggest events", a model never names them, because it thinks of wars, so they are asked for apart: once for ideas, books and systems, and once for slow changes in how people live.
+Capitalism has no birthday and nobody declared the decline of community life, but both changed how people live and what happened next. They enter as events that start when most historians say they took shape. A period does not: the Victorian era is a label for a stretch of time and causes nothing, whereas something that happened during it can. The Enlightenment is in because it was a movement of ideas, carried by people and books. Asked for "the biggest events", a model never names them, because it thinks of wars, so they are asked for apart: once for ideas, books and systems, and once for slow changes in how people live.
 
 By itself a book touches few lives. It earns its place through what it inspired, which again comes from the links.
 
