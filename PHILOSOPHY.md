@@ -7,7 +7,7 @@ Understand all of history from one picture. It is the counterpart of the music e
 ## The ideas it starts from
 
 - **Events, not countries.** The first idea was one node per country. Events work better, because what matters is what happened to people, and most of it crosses borders.
-- **"Event" is meant broadly.** Wars and treaties, but also epidemics, famines, inventions, laws, religions, ideas, migrations and economic shocks.
+- **"Event" is meant broadly.** Wars and treaties, but also epidemics, famines, inventions, laws, elections, religions, migrations and economic shocks. The birth of capitalism or liberalism counts too, and so does a book that shaped a regime, or a slow change such as the fading of community life described in *Bowling Alone*.
 - **What counts is how many people were affected, and how much.** An event earns its place by the number of people it touched times how hard it hit each of them, not by how famous it is.
 - **Links are causes.** The equivalent of "this genre influenced that one" is "this event led to that one".
 - **The graph completes itself.** Start from a list, ask every event for its parents and children, add the new ones, and repeat until nothing new needs adding.
@@ -29,6 +29,14 @@ What came through another event is never included. The people caught in a war be
 
 The page shows both. Bubbles are sized by direct effects, and one button switches to direct effects plus consequences, where the assassination of Franz Ferdinand turns from a speck into one of the largest events there are.
 
+### Ideas and slow changes count from when they took hold
+Capitalism has no birthday and nobody declared the decline of community life, but both changed how people live and what happened next. They enter as events that start when most historians say they took shape. Asked for "the biggest events", a model never names them, because it thinks of wars, so they are asked for apart: once for ideas, books and systems, and once for slow changes in how people live.
+
+By itself a book touches few lives. It earns its place through what it inspired, which again comes from the links.
+
+### Influence across borders counts, and so does doubt about it
+An election in one country can embolden people in another. Did the election of Donald Trump lift the far right elsewhere, or did the same wave carry them all? Both can be in the graph: the wave as a cause of each, and the example of one to the others, each with its own weight. Two events that only share a cause are not linked to each other. A link that historians debate stays with a low weight, and is dropped only if few would defend it.
+
 ### History needs a cutoff
 Genres run out; events do not, because there is always a smaller one. "Until nothing new" therefore means "until nothing new is big enough". A small event still gets in when it was a major cause of a big one, as with the assassination of Franz Ferdinand. That inherited importance fades with every step back, so the search ends.
 
@@ -36,7 +44,7 @@ Genres run out; events do not, because there is always a smaller one. "Until not
 A battle belongs to its war; the war did not cause it in the sense meant here. Parts are kept apart from causes. They get their own bubble only if they are big enough by themselves, and are otherwise listed inside the larger event. Military campaigns face a higher bar still, or the two world wars would fill the picture with their own pieces.
 
 ### A wrong link is worse than a missing one
-A link is trusted when both events name each other. When only one does, it is questioned separately and dropped if historians would dispute it. Every link carries a sentence saying how the one led to the other.
+A link is trusted when both events name each other. When only one does, it is questioned separately and dropped if few historians would defend it. Every link carries a sentence saying how the one led to the other.
 
 Asked from memory, an event forgets some of its own causes. So once the list is known, each event is shown all the others and asked again.
 
@@ -71,7 +79,7 @@ A source that does not mention a cause proves nothing against it. Causes are onl
 ### Colour is lineage, icons are types
 As in the music graph, colour depends on where an event comes from. The rule is that the more one event owes to another, the closer their colours should be, and that events with nothing in common should look different. No simple formula does both well, so the colours are solved for: linked events pull each other together in proportion to the weight of the link, unrelated ones push each other apart, and the colours are where this settles. It takes every cause into account, not only the strongest. Lightness varies as well as hue, so that it also works for colour-blind readers. Events linked to nothing are grey. With thousands of events and only a few dozen colours that the eye can tell apart, two events far apart in time may share a colour without being related.
 
-The first version coloured events by type, with only three types. That said little about how history connects, and "change" covered too much. There are now ten types, each with its own icon: war, uprising, repression, rule and occupation, treaty and new state, law and reform, economy, famine and disease and disaster, invention, ideas and movements.
+The first version coloured events by type, with only three types. That said little about how history connects, and "change" covered too much. There are now eleven types, each with its own icon: war, uprising, repression, rule and elections, treaty and new state, law and reform, economy, famine and disease and disaster, invention, ideas and books and systems, society and movements.
 
 ### Zooming in goes deeper
 Four thousand names do not fit on a screen. From afar only the biggest events are more than dots, and the smaller ones appear with their names as you zoom in, like towns on a map. Recent centuries get more room than ancient ones, because far more is known about them.
@@ -88,7 +96,7 @@ Causes rarely stay within one type: a law leads to a war that leads to a law. Wh
 - **The numbers are estimates by a language model,** steadied by fixed reference events and by figures found online. A source gives a death toll or a number of displaced; how many more lives changed, and how much, is still the model's estimate. Read them as orders of magnitude, good for comparing, not for quoting.
 - **The reference events are a judgement call.** Changing them moves everything else.
 - **Small peoples weigh little.** Sizing by share of humanity favours China, India, Russia and the world wars. An atrocity that destroyed a small people can fall below the cutoff. That follows from the choice of measure and says nothing about how grave it was.
-- **What builds up slowly is hard to see.** The spread of schooling has no single date, so it shows less than a war does.
+- **What builds up slowly has a vague date.** A slow change is drawn where it set in, although most of its effect came later.
 - **Causes are simplified.** Historians argue about most of these links; the graph shows the widely accepted ones.
 - **A weight is a thought experiment.** Nobody can rerun history without the First World War. The weights rank causes sensibly; a few points of difference mean nothing.
 - **A colour is a hint.** Hundreds of events share a few dozen shades one can tell apart, so two events of the same colour are probably related, and the lines say how.

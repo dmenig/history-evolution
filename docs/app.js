@@ -11,8 +11,8 @@ events.forEach((e, i) => {
 for (const e of events) e.children = kids[e.i].sort((a, b) => b.w - a.w);
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const CLASSES = { war: 'War', uprising: 'Uprising', repression: 'Repression', rule: 'Rule and occupation', treaty: 'Treaty and new state', law: 'Law and reform',
-  economy: 'Economy', calamity: 'Famine, disease, disaster', invention: 'Invention', ideas: 'Ideas and movements' };
+const CLASSES = { war: 'War', uprising: 'Uprising', repression: 'Repression', rule: 'Rule, elections, occupation', treaty: 'Treaty and new state', law: 'Law and reform',
+  economy: 'Economy', calamity: 'Famine, disease, disaster', invention: 'Invention', ideas: 'Ideas, books, systems', society: 'Society and movements' };
 const icon = c => `<svg class="icon" aria-hidden="true"><use href="#i-${c}"/></svg>`;
 const narrow = () => matchMedia('(max-width:760px)').matches;
 const touch = matchMedia('(hover:none)').matches;

@@ -12,7 +12,7 @@ TITLES_PER_CALL = 200
 SPANS = [
     -10000, -4000, -2000, -1000, -500, -250, 1, 250, 500, 700, 900, 1050, 1200, 1300, 1400, 1500,
     1560, 1620, 1680, 1740, 1780, 1810, 1840, 1865, 1890, 1905, 1914, 1925, 1939, 1950, 1965, 1980,
-    1995, 2010, 2026,
+    1995, 2010, 2027,
 ]  # fmt: skip
 
 
@@ -33,14 +33,29 @@ def from_vital_articles() -> list[str]:
 
 
 def from_regions() -> list[str]:
+    return _by_region(prompts.REGION, "regions")
+
+
+def from_changes() -> list[str]:
+    """Slow changes, which a question about events never brings up."""
+    return _by_region(prompts.CHANGES, "slow changes")
+
+
+def from_ideas() -> list[str]:
+    """Ideas, books and systems. Asked for apart, and by what they inspired: judged by the lives they
+    touched themselves, no book would make a list. Their weight is worked out later, from the links."""
+    return _by_region(prompts.IDEAS, "ideas")
+
+
+def _by_region(question: str, label: str) -> list[str]:
     asks = [(region, start, end) for region in REGIONS for start, end in spans()]
 
     def listed(q: tuple[str, int, int]) -> list[str]:
         region, start, end = q
-        prompt = prompts.REGION.format(region=region, start=start, end=end)
+        prompt = question.format(region=region, start=start, end=end)
         return [item["name"] for item in ask(prompt, prompts.REGION_SCHEMA)["items"]]
 
-    return sorted({n for _, got in ask_all(asks, listed, "regions") for n in got})
+    return sorted({n for _, got in ask_all(asks, listed, label) for n in got})
 
 
 def from_types() -> list[str]:
@@ -60,4 +75,8 @@ def seed_names() -> list[str]:
     print(f"  {len(vital)} from vital articles, {len(regional)} from regions", flush=True)
     typed = from_types()
     print(f"  {len(typed)} from types of event", flush=True)
-    return sorted({*vital, *regional, *typed})
+    ideas = from_ideas()
+    print(f"  {len(ideas)} ideas, books and systems", flush=True)
+    changes = from_changes()
+    print(f"  {len(changes)} slow changes", flush=True)
+    return sorted({*vital, *regional, *typed, *ideas, *changes})

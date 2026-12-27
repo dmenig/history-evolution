@@ -27,11 +27,16 @@ MINUS = "\n- Years BCE are negative, in the same form: -0221, -3100, -10000."
 FILTER_SCHEMA = obj(keep=NUMBERS)
 FILTER = f"""Below are numbered Wikipedia article titles. Return the numbers of those that are:
 - a datable event or change (war, epidemic, famine, disaster, invention, law, treaty, revolution,
-  movement, mass migration, economic shock, founding of a religion or state), AND
+  movement, mass migration, economic shock, founding of a religion or state), or the birth of an idea, an
+  ideology, a school of thought, a social or economic system (capitalism, liberalism, serfdom), or a book
+  or text that shaped how people lived, thought or were ruled, or a slow change in how people live
+  (urbanisation, falling birth rates, the loss of community life), AND
 - began between {FIRST_YEAR} and {LAST_YEAR}, AND
-- directly changed the lives of at least about 300,000 people{SMALL_WORLD}, anywhere in the world.
-For an invention, use the year it was invented or first put to use. Leave out people, places, states
-as such, organisations, periods, concepts, academic fields and "History of ..." overviews.
+- changed the lives of at least about 300,000 people{SMALL_WORLD}, anywhere in the world, by itself or, for
+  an idea or a book, through what it inspired.
+For an invention, use the year it was invented or first put to use. For an idea, a system or a slow change, use the
+time it was set out, took hold or set in. Leave out people, places, states as such, organisations, academic fields and
+"History of ..." overviews.
 
 {{titles}}"""
 
@@ -39,10 +44,24 @@ REGION_SCHEMA = rows(name=STR, year=INT)
 TOPIC = """List the events of this type that began between {start} and {end} and directly changed the most
 lives, anywhere in the world: {topic}. Up to 25, biggest first, counting people affected times how hard it hit
 them. Look at every continent. Name each as its English Wikipedia article is titled. Years BCE are negative."""
+IDEAS = """List the ideas, religions, ideologies, schools of thought, books and texts, and social or economic
+systems that were born or took hold between {start} and {end} in this region: {region}. Up to 20, those that
+most shaped how people later lived, thought, worked, were ruled or fought, there or elsewhere. Count what they
+inspired: a book few people read counts if it shaped a regime, a revolution or a law. Name the book itself when
+one book did it, and the idea or system as well when it is larger than the book. Fewer than 20 is fine. Name
+each as its English Wikipedia article is titled, with the year it was set out or took hold."""
+CHANGES = """List the slow changes in how people live that set in between {start} and {end} in this region:
+{region}. Up to 12, those that changed the most lives. They have no single date and nobody decided them, so they
+are easily forgotten next to wars and laws: moving to cities, new family forms, falling birth or death rates,
+schooling, new foods or habits, work moving out of the home, people leaving or joining religions, trust and
+community life growing or fading, new ways to spend free time. Fewer is fine, and none if nothing is known.
+Name each as the English Wikipedia article that covers it best is titled (it may be the article of the book
+that described the change), with the year it set in."""
 REGION = """List the events that began between {start} and {end} and directly changed the most lives in
 this region: {region}. Up to 20, biggest first, counting people affected times how hard it hit them.
 Use a broad idea of event: wars, repression, epidemics, famines, disasters, laws and reforms, inventions
-taken up there, migrations, economic shocks, new states, religious and social movements. Name each as
+taken up there, migrations, economic shocks, new states, elections that changed a country's course, religious and social movements, ideas, books,
+the birth of social and economic systems. Name each as
 its English Wikipedia article is titled."""
 
 DESCRIBE_SCHEMA = rows(
@@ -60,17 +79,21 @@ DESCRIBE = """For each numbered Wikipedia article, describe the event it covers.
 
 - is_event: use a BROAD idea of event: any datable change in people's lives. When the article is about a
   thing that arrived and changed lives (an invention, drug, vaccine, crop, law, policy, public programme,
-  system of camps or segregation, colonial rule or occupation, regime, religion, movement), the event is its
-  start or first wide use: answer true, and describe that. False only for a person, a place, an ethnic
+  system of camps or segregation, colonial rule or occupation, regime, religion, movement, idea, ideology,
+  book, social or economic system such as capitalism, slow change in how people live), the event is its start, its publication or when it took
+  hold: answer true, and describe that. A book known above all for describing a slow change (Bowling Alone: the
+  fading of community life in the United States) stands for that change: describe the change, from when it set
+  in. A book known for what it set off stays the book. False only for a person, a place, an ethnic
   group, an organisation or party as such, a state with no particular change, a field of study, or a list or
   "History of ..." overview.
 - label: the event's name for a chart, at most 32 characters, sentence case, clear on its own.
 - start, end: YYYY, YYYY-MM or YYYY-MM-DD, as precise as is firmly known. For an invention, idea or
-  law, end = start. end = "" only if still going on.{minus}
+  law, end = start. end = "" only if still going on. An idea, a system or a change that grew slowly starts
+  when most historians say it took shape or set in, not at its remote forerunners.{minus}
 - region: where most of the people directly affected lived; "Worldwide" only if several continents were
   hit about equally.
 - part_of: the title of the ONE larger event this is a component of (a battle -> its war), otherwise "".
-  Being caused by something is not being part of it.
+  Being caused by something is not being part of it, and a book is not part of the idea it launched.
 - description: one or two plain sentences, at most 230 characters: what happened and to whom.
 
 {items}"""
@@ -88,7 +111,9 @@ DIRECT effects only. When the event acted through another event (a war it trigge
 followed, an empire, a movement or an invention it made possible), the people touched by that other event
 are NOT counted here: they are counted there, and the link between the two is kept elsewhere. Ask of each
 person: did this event itself reach them? Fame and historical importance do not count.
-A change of regime, ruler, law or borders does reach everyone who lived under it, most of them lightly.
+A change of regime, ruler, law, borders, or social or economic system does reach everyone who lived under it,
+most of them lightly. A book or an idea reaches those who read it, were taught it or lived by it;
+the laws, regimes and wars it inspired are other events.
 
 intensity = average change in life per person counted, 0 to 100: 1 a small inconvenience, 5 a noticeable
 change in daily life, 15 a lasting change in work, rights or income, 35 livelihood or security badly
@@ -104,6 +129,14 @@ Reference events, to keep the scale fixed:
 - Haber process (first century): people 4,000,000,000, intensity 10 (those fed by its fertiliser)
 - Printing press (first century): people 60,000,000, intensity 6 (readers, and those read to; NOT the
   Reformation)
+- Liberalism (first century): people 40,000,000, intensity 5 (those who read it, argued for it or lived by it;
+  NOT the revolutions, laws and markets it inspired)
+- The Communist Manifesto (first century): people 150,000,000, intensity 4 (readers and militants; NOT the
+  revolutions)
+- Neoliberalism (since 1979): people 1,500,000,000, intensity 5 (NOT the privatisations, trade deals and
+  crises, which are other events)
+- Social media (since 2004): people 5,500,000,000, intensity 5 (a noticeable change in daily life, no more)
+- Urbanisation (first century, from 1800): people 300,000,000, intensity 18
 - Women's suffrage in the United States (first century): people 200,000,000, intensity 6
 - Qin unification of China: people 30,000,000, intensity 15
 - 1923 Great Kanto earthquake: people 4,000,000, intensity 45
@@ -146,9 +179,16 @@ parents: up to 6 events that directly caused it or made it possible. One step ba
 children: up to 8 events that it directly caused or made possible. One step forward only.
 
 Rules
-- Each must be a specific, datable event that itself changed many lives or was a decisive trigger. Never a
-  person, a state, an institution, a condition or a period.
-- Look beyond politics and beyond the country: ideas, inventions, disease, trade, migration, reforms.
+- Each must have a date and must have changed many lives, by itself or through what it set off. An idea, a
+  book, a religion, the birth of a system (capitalism, serfdom) or a slow change in how people live (moving to
+  cities, losing community life) counts. Never a person, a state, an
+  institution or a vague condition.
+- Look beyond politics and beyond the country: ideas and the books that carried them, inventions, disease,
+  trade, migration, reforms.
+- Look for influence by example: an election, a revolution, a law, a crisis or a movement that inspired,
+  emboldened or frightened people in other countries, even years later.
+- When two events only share a cause (the same crisis, the same wave of opinion), do not link them to each
+  other: name what they share as the parent.
 - NEVER list a component of the event (its battles, phases, sub-campaigns) or the larger event it belongs to.
   A part is not a consequence.
 - A parent starts before the event it causes; a child starts after its cause started.
@@ -156,7 +196,7 @@ Rules
 - strength: major = without it, the other event would not have happened or would be unrecognisable;
   mid = clearly shaped it; minor = contributed.
 - why: one plain sentence, at most 160 characters, saying HOW the one led to the other.
-- Omit weak or disputed links. A few solid ones beat many."""
+- Omit weak links. An influence historians or political scientists debate may stay, as minor or mid."""
 
 TITLES_SCHEMA = rows(n=INT, titles={"type": "array", "items": STR})
 TITLES = """None of these events has an English Wikipedia article under exactly this name. For each, give up to 3
@@ -185,7 +225,9 @@ Rules
 - strength: major = without it, the other would not have happened or would be unrecognisable;
   mid = clearly shaped it; minor = contributed.
 - why: one plain sentence, at most 160 characters, saying HOW the one led to the other.
-- Only links historians broadly accept. Return empty lists rather than stretch."""
+- Influence by example counts: an election, a revolution or a law that emboldened or frightened people in
+  other countries. Two events that only share a cause are not linked to each other.
+- An influence that is debated may stay, as minor or mid. Return empty lists rather than stretch."""
 
 SAME_SCHEMA = rows(keep=INT, drop=INT)
 SAME = """These events may include the same happening listed twice, under two names or two ways of framing it
@@ -206,9 +248,12 @@ or a place is NOT the same event.
 VERIFY_SCHEMA = rows(n=INT, verdict={"enum": ["cause", "part", "none"]}, strength=STRENGTH)
 VERIFY = """For each numbered pair, judge whether A directly led to B.
 
-verdict: "cause" = historians broadly accept that A directly caused B, triggered it or made it possible.
+verdict: "cause" = A directly caused B, triggered it, made it possible, or influenced it by example (B's people
+were inspired, emboldened or frightened by A, even in another country). Serious historians or political
+scientists hold this view, even if they debate how much it counted: then strength is minor or mid.
 "part" = one is a component of the other (a battle of a war, a phase of a campaign). "none" = coincidence,
-an indirect link through other events, wrong order, or disputed.
+an indirect link through other events, wrong order, a view few would defend, or A and B merely being two
+results of the same cause.
 strength (for "cause"): major = without A, B would not have happened or would be unrecognisable;
 mid = clearly shaped B; minor = contributed.
 Be strict: a wrong link is worse than a missing one.
@@ -249,7 +294,8 @@ review.
   they call secondary or a mere trigger, and where they disagree. Name who says it. Only what you found: no
   opinion of your own, no "I", and nothing about a cause you found no view on.
 - missing: up to 3 specific, datable events that historians name as a main cause and that are not listed,
-  under their English Wikipedia title. Never a part of the event, a condition, a person or a period. Often none.
+  under their English Wikipedia title. An idea, a book or the birth of a system counts, and so does an event
+  abroad that set an example. Never a part of the event, a vague condition or a person. Often none.
   strength: major = without it, the event would not have happened; mid = clearly shaped it; minor = contributed.
   why: one plain sentence, at most 160 characters, saying HOW it led to the event.
 - url: the page that helped most."""

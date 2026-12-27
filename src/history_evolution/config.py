@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 # Everything since farming began.
-FIRST_YEAR, LAST_YEAR = -10000, 2025
+FIRST_YEAR, LAST_YEAR = -10000, 2026
 STATE = Path("data/full/state.json")
 
 # Share of humanity, in percent: people affected x intensity / everyone who lived during the event.
@@ -28,7 +28,7 @@ INHERIT = {"major": 0.15, "mid": 0.03, "minor": 0.0}
 # this cause, from 0 to 1. A cause then inherits INHERIT_MOST x weight squared, and a link that
 # hardly changed the odds is dropped.
 INHERIT_MOST = 0.15
-MIN_WEIGHT = 0.1
+MIN_WEIGHT = 0.05
 
 REGIONS = [
     "North America",
@@ -48,6 +48,7 @@ CLASS_OF = {
     "genocide or repression": "repression",
     "revolution or uprising": "uprising",
     "occupation or regime": "rule",
+    "election or change of power": "rule",
     "epidemic": "calamity",
     "famine": "calamity",
     "natural disaster": "calamity",
@@ -56,8 +57,11 @@ CLASS_OF = {
     "law or reform": "law",
     "treaty or new state": "treaty",
     "religion or idea": "ideas",
-    "social movement": "ideas",
-    "migration": "ideas",
+    "book or text": "ideas",
+    "social or economic system": "ideas",
+    "social movement": "society",
+    "migration": "society",
+    "slow change in how people live": "society",
     "economic change": "economy",
 }
 
@@ -69,7 +73,7 @@ POPULATION = {
     1100: 397.9, 1200: 444.7, 1300: 456.2, 1400: 442.3, 1500: 503.1, 1600: 516.1, 1700: 595.5,
     1750: 753.3, 1800: 983.1, 1850: 1275.6, 1900: 1627.3, 1910: 1767.4, 1920: 1895.4,
     1930: 2071.8, 1940: 2292.0, 1950: 2493.1, 1960: 3015.5, 1970: 3694.7, 1980: 4447.6,
-    1990: 5327.8, 2000: 6171.7, 2010: 7021.7, 2020: 7887.0, 2025: 8230.0,
+    1990: 5327.8, 2000: 6171.7, 2010: 7021.7, 2020: 7887.0, 2025: 8230.0, 2026: 8300.0,
 }  # fmt: skip
 
 
@@ -81,9 +85,10 @@ BIRTHS = {-10000: 40, 1950: 37, 1970: 33, 1990: 26, 2010: 20, 2025: 16}
 LASTING_YEARS = 100
 LASTING_KINDS = {
     "invention or discovery", "law or reform", "religion or idea", "social movement",
-    "economic change",
+    "economic change", "book or text", "social or economic system",
+    "slow change in how people live",
 }  # fmt: skip
-NOW = 2025
+NOW = 2026
 
 
 def _between(table: dict[int, float], year: float) -> float:

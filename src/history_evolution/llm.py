@@ -26,8 +26,10 @@ WORKERS = int(os.environ.get("HISTORY_WORKERS", "32"))
 SYSTEM = (
     "You are a careful world historian building a causal graph of events. An event is any "
     "datable change that altered many lives: wars, epidemics, famines, inventions, religions, "
-    "laws, migrations, economic shocks, movements, ideas put into practice. Give every part of "
-    "the world the same attention. Leave out what a historian would dispute. "
+    "laws, elections, migrations, economic shocks, movements, and also ideas, books that changed how people "
+    "thought or ruled, and the birth of systems such as capitalism or feudalism, "
+    "and slow changes in how people live, such as moving to cities or leaving religion. Give every part of "
+    "the world the same attention. Say nothing that serious historians would reject. "
     "Answer only through the schema."
 )
 # The week's subscription limit is shared with everything else you do with Claude: past this part

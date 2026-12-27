@@ -59,9 +59,9 @@ def test_an_event_counts_people_over_the_years_it_lasts():
         return window({"kind": kind, "t0": t0, "end": end, "t1": t1})
 
     assert years("war", 1914.0, "1918", 1918.9) == (1914.0, 1918.9)
-    assert years("war", 2014.0, "", 2014.0) == (2014.0, 2025)  # still going on
+    assert years("war", 2014.0, "", 2014.0) == (2014.0, 2026)  # still going on
     assert years("invention or discovery", 1440.0, "1440", 1440.9) == (1440.0, 1540.0)
-    assert years("invention or discovery", 1969.0, "1969", 1969.9) == (1969.0, 2025)
+    assert years("invention or discovery", 1969.0, "1969", 1969.9) == (1969.0, 2026)
     assert years("law or reform", 1920.0, "1933", 1933.9) == (1920.0, 1933.9)  # repealed
     assert years("religion or idea", 30.0, "", 30.0) == (30.0, 130.0)
     assert years("treaty or new state", 1947.6, "1947", 1947.7) == (1947.6, 1947.7)
@@ -160,7 +160,7 @@ def test_a_campaign_needs_more_weight_than_an_event_of_its_own(graph):
 def test_weight_is_how_much_less_likely_it_was_without_the_cause(graph, monkeypatch):
     g = graph([event("war", 1914.6), event("speech", 1918.0), event("treaty", 1919.5)])
     links = [link("war", "treaty"), link("speech", "treaty")]
-    runs = {0: (2, 95), 1: (3, 97), 2: (40, 80)}  # speech is listed first, then war
+    runs = {0: (2, 97), 1: (3, 99), 2: (40, 80)}  # speech is listed first, then war
 
     def ask(prompt, schema, run=0):
         war, speech = runs[run]
