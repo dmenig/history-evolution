@@ -1,6 +1,6 @@
 # History evolution
 
-A causal graph of the events that changed the most lives. This first version covers 1890–1950 with about 150 events, plus about 190 smaller ones that show when you look at one type of event or one place. The reasoning behind it is in [PHILOSOPHY.md](PHILOSOPHY.md).
+A causal graph of the events that changed the most lives. It covers everything from the first farmers to today with about 4,000 events: zoom in to see the smaller ones. The reasoning behind it is in [PHILOSOPHY.md](PHILOSOPHY.md).
 
 ## Look at it
 
@@ -26,7 +26,9 @@ uv run pytest
 
 Both steps call Claude through the `claude` command and count towards your subscription. Answers are saved in `data/cache`, so a stopped run picks up where it left off, and rerunning costs nothing unless a question changed.
 
-The period, the number of events and the cutoff are in `src/history_evolution/config.py`. The reference events that fix the scoring scale are in `prompts.py`.
+The first version, 1890–1950 with 150 events, is the tag `v1`. A full rebuild takes several hours and about 20,000 calls. `HISTORY_STOP_AT=0.8` stops it once 80% of your weekly limit is used.
+
+The number of events and the cutoff are in `src/history_evolution/config.py`. The reference events that fix the scoring scale are in `prompts.py`.
 
 ## Credits
 

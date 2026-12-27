@@ -7,44 +7,42 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import median
 
+import numpy as np
+
 from . import llm, prompts
-from .borders import affected_states, write_year_files
-from .colours import colours
+from .borders import affected_states, write_borders
+from .colours import colours, owed
 from .config import (
     CAMPAIGN_CUTOFF,
     CLASS_OF,
     CRAWL_CUTOFF,
     FIRST_YEAR,
     LAST_YEAR,
-    LENS_EVENTS,
-    LENS_FLOOR,
+    LOOKED_UP,
     MIN_WEIGHT,
     REGIONS,
     TARGET_EVENTS,
+    WEIGHED_OFTEN,
 )
 from .crawl import Graph, _by_number, _chunks, precision
 from .llm import ask, ask_all
 from .places import REGION_OF, touched_countries
 
 OUT = Path("docs/data.js")
+DETAILS = Path("docs/details")
+PER_FILE = 60  # events in each file of details
 VALUE = {"minor": 1, "mid": 2, "major": 3}
 NAME = {v: k for k, v in VALUE.items()}
 RECHECK = 40
 WEIGHT_RUNS = 3
+NEARBY = 120
 
 
-def merge_same(
-    g: Graph, groups: list[list[str]], settled: frozenset[str] = frozenset()
-) -> dict[str, str]:
-    """{dropped: kept} for events that are one happening under two articles.
-
-    Two `settled` events were already told apart, and never disappear into a smaller one.
-    """
-    windows = []
-    for group in groups:
-        titles = sorted(group, key=lambda t: g.events[t]["t0"])
-        # Overlapping windows, so that neighbours in time always meet in at least one list.
-        windows += [titles[i : i + 60] for i in range(0, max(1, len(titles) - 20), 40)]
+def merge_same(g: Graph, titles: list[str]) -> dict[str, str]:
+    """{dropped: kept} for events that are one happening under two articles."""
+    titles = sorted(titles, key=lambda t: g.events[t]["t0"])
+    # Overlapping windows, so that neighbours in time always meet in at least one list.
+    windows = [titles[i : i + 60] for i in range(0, max(1, len(titles) - 20), 40)]
 
     def pairs(batch: list[str]) -> list[tuple[str, str]]:
         text = "\n".join(
@@ -60,10 +58,6 @@ def merge_same(
     same: dict[str, str] = {}
     for _, got in ask_all(windows, pairs, "same event twice"):
         for drop, keep in got:
-            if drop in settled:
-                drop, keep = keep, drop
-            if drop in settled:
-                continue
             while keep in same:
                 keep = same[keep]
             if drop != keep and drop not in same and not g.same_whole(drop, keep):
@@ -114,23 +108,31 @@ def by_date(g: Graph, titles: set[str]) -> tuple[str, ...]:
     return tuple(sorted(titles, key=lambda t: (g.events[t]["t0"], t)))
 
 
-def lens_pool(g: Graph, value: dict[str, float], size: int) -> dict[str, list[str]]:
-    """The most important events of each class, whether or not they get a bubble in the full view."""
-    pool = defaultdict(list)
-    for t in sorted(value, key=lambda t: (-value[t], t)):
-        members = pool[CLASS_OF[g.events[t]["kind"]]]
-        if value[t] >= LENS_FLOOR and len(members) < size:
-            members.append(t)
-    return pool
+def around(g: Graph, title: str, value: dict[str, float], order: tuple[str, ...]) -> tuple[str, ...]:
+    """The events most likely to be a cause or a consequence: those close in time, and the big ones.
+
+    A list of everything would be thousands long, and the model would no longer read it.
+    """
+    e, here = g.events[title], order.index(title)
+
+    def likely(i: int) -> float:
+        other = g.events[order[i]]
+        near = other["region"] == e["region"] or "Worldwide" in (other["region"], e["region"])
+        far = abs(here - i) if i < here else 2 * (i - here)  # more room for causes
+        return (value[order[i]] + 0.02) ** 0.5 * (2 if near else 1) / (far + 25)
+
+    # The most likely ones overall, but always the biggest of the region's past.
+    picked = sorted((i for i in range(len(order)) if i != here), key=likely, reverse=True)[:NEARBY]
+    past = [i for i in range(here) if g.events[order[i]]["region"] in (e["region"], "Worldwide")]
+    picked += sorted(past, key=lambda i: -value[order[i]])[:NEARBY // 6]
+    return tuple(order[i] for i in sorted(set(picked)))
 
 
-def deserves_bubble(
-    g: Graph, title: str, value: dict[str, float], floor: float = CRAWL_CUTOFF
-) -> bool:
+def deserves_bubble(g: Graph, title: str, value: dict[str, float]) -> bool:
     """Important enough, and not just one more campaign of a war that is already there."""
     e = g.events[title]
     campaign = e["kind"] == "war" and g.whole_of(title) in value
-    return value[title] >= floor and (not campaign or e["impact"] >= CAMPAIGN_CUTOFF)
+    return value[title] >= CRAWL_CUTOFF and (not campaign or e["impact"] >= CAMPAIGN_CUTOFF)
 
 
 def merge_links(g: Graph) -> dict[tuple[str, str], dict]:
@@ -194,10 +196,11 @@ def check_links(g: Graph, merged: dict[tuple[str, str], dict]) -> list[dict]:
     return good
 
 
-def weigh(g: Graph, links: list[dict]) -> list[dict]:
+def weigh(g: Graph, links: list[dict], once: set[str] = frozenset()) -> list[dict]:
     """Give each link its weight: how much less likely the consequence was without this cause.
 
     The model judges all the causes of one event together, several times, and the median counts.
+    The causes of events in `once` are judged a single time.
     """
     causes = defaultdict(list)
     for link in sorted(links, key=lambda k: (k["child"], k["parent"])):
@@ -219,7 +222,8 @@ def weigh(g: Graph, links: list[dict]) -> list[dict]:
         return _by_number(ask(prompt, prompts.WITHOUT_SCHEMA, run=run), causes[child])
 
     said = defaultdict(list)
-    for _, got in ask_all([(c, r) for c in causes for r in range(WEIGHT_RUNS)], judge, "weigh"):
+    jobs = [(c, r) for c in causes for r in range(1 if c in once else WEIGHT_RUNS)]
+    for _, got in ask_all(jobs, judge, "weigh"):
         for link, r in got:
             said[link["parent"], link["child"]].append(min(100, max(0, r["anyway"])))
     out = [
@@ -237,28 +241,11 @@ def _link(pair: tuple[str, str], strength: str, why: str, *, both: bool) -> dict
     return {"parent": pair[0], "child": pair[1], "strength": strength, "why": why, "both": both}
 
 
-def _panel_event(g: Graph, title: str) -> dict:
-    e = g.events[title]
-    return {"name": e["label"], "title": title, "year": int(e["t0"] // 1)}
-
-
-def lens_only(g: Graph, value: dict[str, float], kept: list[str]) -> list[str]:
-    """Events too small for the full view, that fill each class up to LENS_EVENTS."""
-    room = defaultdict(lambda: LENS_EVENTS)
-    for t in kept:
-        room[CLASS_OF[g.events[t]["kind"]]] -= 1
-    extra = []
-    for c, members in lens_pool(g, {t: v for t, v in value.items() if t not in kept}, 999).items():
-        extra += members[: max(0, room[c])]
-    return extra
-
-
-def descent(g: Graph, parents: dict[str, list[dict]], kept: set[str]) -> dict[str, str]:
-    """{event: its strongest cause}, never going in circles. Big events descend from big ones."""
+def descent(g: Graph, parents: dict[str, list[dict]]) -> dict[str, str]:
+    """{event: its strongest cause}, never going in circles."""
     main: dict[str, str] = {}
     for t in by_date(g, set(parents)):
-        causes = [p for p in parents[t] if t not in kept or p["id"] in kept]
-        for p in sorted(causes, key=lambda p: (-p["weight"], -g.events[p["id"]]["t0"])):
+        for p in sorted(parents[t], key=lambda p: (-p["weight"], -g.events[p["id"]]["t0"])):
             up: str | None = p["id"]
             while up is not None and up != t:
                 up = main.get(up)
@@ -268,39 +255,42 @@ def descent(g: Graph, parents: dict[str, list[dict]], kept: set[str]) -> dict[st
     return main
 
 
+def with_consequences(
+    order: tuple[str, ...], pairs: list[tuple[str, str, float]], impact: list[float]
+) -> list[float]:
+    """Each event's own impact, plus that of all it led to, in proportion to what they owe it."""
+    place = {t: i for i, t in enumerate(order)}
+    weights = np.zeros((len(order), len(order)), dtype=np.float32)
+    for parent, child, weight in pairs:
+        weights[place[parent], place[child]] = weight
+    return (owed(weights) @ np.array(impact)).tolist()
+
+
 def finalize(target: int = TARGET_EVENTS) -> dict:
     g = Graph()
+    g.score(g.unscored())
     # Only events that could end up on the page: by themselves, or for what they set off.
-    merge_same(g, [[t for t, v in g.importance().items() if v >= CRAWL_CUTOFF / 2]])
+    merge_same(g, [t for t, v in g.importance().items() if v >= CRAWL_CUTOFF / 2])
     value = g.importance()
-    core = by_date(g, {t for t in value if deserves_bubble(g, t, value)})
-    connect(g, [(t, core) for t in core])
-
-    # The smaller events that only show when one class is looked at get the same care.
-    pool = lens_pool(g, g.importance(), LENS_EVENTS + 10)
-    merge_same(g, [pool[c] for c in sorted(pool)], frozenset(core))
-    jobs = []
-    for c in sorted(pool):
-        members = set(pool[c]) & set(g.events)
-        listing = by_date(g, members | set(core))
-        jobs += [(t, listing) for t in by_date(g, members - set(core))]
-    connect(g, jobs)
-    claims = merge_links(g)
+    worthy = by_date(g, {t for t in value if deserves_bubble(g, t, value)})
+    connect(g, [(t, around(g, t, value, worthy)) for t in worthy])
+    known = set(worthy)
+    claims = {pair: m for pair, m in merge_links(g).items() if known.issuperset(pair)}
     checked = check_links(g, claims)
-    links = weigh(g, checked)
+    value = g.importance(checked)
+    once = set(sorted(value, key=lambda t: (-value[t], t))[WEIGHED_OFTEN:])
+    links = weigh(g, checked, once)
 
-    # Every event on the page gets its figures and its causes looked up. That moves some events in
-    # or out, so this goes on until nobody new comes in. A stronger model scores the biggest ones,
+    # The biggest events get their figures and their causes looked up. That changes which are the
+    # biggest, so this goes on until nobody new comes in. A stronger model scores the very biggest,
     # where an error would show most.
     tried: set[str] = set()
     while True:
         value = g.importance(links)
-        worthy = (t for t in value if deserves_bubble(g, t, value, LENS_FLOOR))
-        ranked = sorted(worthy, key=lambda t: (-value[t], t))
-        kept = ranked[:target]
-        extra = lens_only(g, value, kept)
-        shown = kept + extra
-        new = sorted(t for t in shown if t not in tried)
+        ranked = sorted(
+            (t for t in value if deserves_bubble(g, t, value)), key=lambda t: (-value[t], t)
+        )
+        new = sorted(t for t in ranked[:LOOKED_UP] if t not in tried)
         if not new:
             break
         tried |= set(new)
@@ -313,76 +303,78 @@ def finalize(target: int = TARGET_EVENTS) -> dict:
             causes[link["child"]].append(link["parent"])
         g.study_causes(new, causes)
         now = merge_links(g)
-        checked += check_links(g, {pair: m for pair, m in now.items() if pair not in claims})
-        claims |= now
-        links = weigh(g, checked)
-    cutoff = value[kept[-1]]
-    print(f"  {len(kept)} in the full view, down to {cutoff:.3f}%")
-    print(f"  {len(extra)} more for the views of one class")
-    keep = set(shown)
+        fresh = {p: m for p, m in now.items() if p not in claims and tried.intersection(p)}
+        checked += check_links(g, fresh)
+        claims |= fresh
+        links = weigh(g, checked, once - tried)
+    kept = ranked[:target]
+    print(f"  {len(ranked)} big enough, {len(kept)} kept, down to {value[kept[-1]]:.3f}%")
+    return publish(g, kept, links, value)
 
+
+def publish(g: Graph, kept: list[str], links: list[dict], value: dict[str, float]) -> dict:
+    """Colour the events, find where they happened, and write the files of the page."""
+    keep = set(kept)
     parents, children = defaultdict(list), defaultdict(list)
-    outside_in, outside_out = defaultdict(list), defaultdict(list)
     for link in sorted(links, key=lambda k: (-k["weight"], k["parent"], k["child"])):
         a, b = link["parent"], link["child"]
-        info = {"weight": link["weight"], "why": link["why"]}
         if a in keep and b in keep:
-            parents[b].append({"id": a, **info})
-            children[a].append({"id": b, **info})
-        elif b in keep and g.events[a]["status"] == "outside":
-            outside_in[b].append({**_panel_event(g, a), **info})
-        elif a in keep and g.events[b]["status"] == "outside":
-            outside_out[a].append({**_panel_event(g, b), **info})
-
-    main = descent(g, parents, set(kept))
+            parents[b].append({"id": a, "weight": link["weight"], "why": link["why"]})
+            children[a].append({"id": b, "why": link["why"]})
+    main = descent(g, parents)
+    order = by_date(g, keep)
+    place = {t: i for i, t in enumerate(order)}
     pairs = [(p["id"], t, p["weight"]) for t in parents for p in parents[t]]
-    colour = colours(sorted(shown), sorted(pairs), minor=set(extra))
+    colour = colours(list(order), sorted(pairs), {t: value[t] for t in kept})
+    total = with_consequences(order, pairs, [g.events[t]["impact"] for t in order])
 
     parts = defaultdict(list)
     for t, v in value.items():
         whole = g.whole_of(t)
-        if whole in keep and t not in kept:
+        if whole in keep and t not in keep:
             parts[whole].append((v, t))
 
-    # Asked apart, so that a change among the small events does not ask again about the big ones.
     states = affected_states([g.events[t] for t in kept])
-    states |= affected_states([g.events[t] for t in extra])
-    countries = touched_countries([g.events[t] for t in shown])
-    nodes = []
-    for t in shown:
-        e = g.events[t]
-        whole = g.whole_of(t)
-        nodes.append(
+    countries = touched_countries([g.events[t] for t in kept])
+    nodes, details = [], []
+    for t, sum_ in zip(order, total):
+        e, whole = g.events[t], g.whole_of(t)
+        # What the picture needs, loaded at once, so kept short.
+        node = {
+            "id": t,
+            "name": e["label"],
+            "start": e["start"],
+            "end": e["end"],
+            "t0": e["t0"],
+            "class": CLASS_OF[e["kind"]],
+            "region": REGIONS.index(e["region"]),
+            "people": e["people"],
+            "intensity": e["intensity"],
+            "impact": float(f"{e['impact']:.3g}"),
+            "total": float(f"{sum_:.3g}"),
+            "color": colour[t],
+            "parents": [[place[p["id"]], round(p["weight"], 2)] for p in parents[t]],
+        }
+        if t in main:
+            node["main"] = place[main[t]]
+        if t in countries:
+            node["countries"] = [" ".join(countries[t][k]) for k in ("main", "also")]
+        nodes.append(node)
+        # What one event needs once it is opened or hovered.
+        details.append(
             {
-                "id": t,
-                "name": e["label"],
-                "start": e["start"],
-                "end": e["end"],
-                "t0": e["t0"],
-                "t1": e["t1"],
                 "kind": e["kind"],
-                "class": CLASS_OF[e["kind"]],
-                "region": e["region"],
                 "description": e["description"],
-                "people": e["people"],
-                "intensity": e["intensity"],
-                "impact": round(e["impact"], 4),
                 "source": e.get("source"),
                 "causes": e.get("causes"),
-                "small": t in kept and e["impact"] < cutoff,
-                "extra": t in extra,
-                "part_of": whole if whole in keep else None,
+                "small": e["impact"] < CRAWL_CUTOFF,
+                "part_of": place.get(whole) if whole else None,
                 "parts": [
-                    {"id": p, **_panel_event(g, p)} for _, p in sorted(parts[t], reverse=True)[:10]
+                    [g.events[p]["label"], int(g.events[p]["t0"] // 1)]
+                    for _, p in sorted(parts[t], reverse=True)[:10]
                 ],
-                "color": colour[t],
-                "main": main.get(t),
-                "parents": parents[t],
-                "children": children[t],
-                "before": outside_in[t],
-                "after": outside_out[t],
+                "why": {place[k["id"]]: k["why"] for k in parents[t] + children[t]},
                 "map": states.get(t),
-                "countries": countries.get(t),
             }
         )
     payload = {
@@ -390,13 +382,24 @@ def finalize(target: int = TARGET_EVENTS) -> dict:
         "last": LAST_YEAR,
         "regions": REGIONS,
         "region_of": REGION_OF,
-        "events": sorted(nodes, key=lambda n: n["t0"]),
+        "per_file": PER_FILE,
+        "border_files": write_borders(),
+        "events": nodes,
     }
-    OUT.write_text("window.HISTORY = " + json.dumps(payload, ensure_ascii=False) + ";\n")
-    write_year_files({n["map"]["year"] for n in nodes if n["map"]})
+    _write_js(OUT, "window.HISTORY", payload)
+    DETAILS.mkdir(parents=True, exist_ok=True)
+    for old in DETAILS.glob("*.js"):
+        old.unlink()
+    for n, part in enumerate(_chunks(details, PER_FILE)):
+        _write_js(DETAILS / f"{n}.js", f"window.DETAILS[{n}]", part)
     n_links = sum(len(n["parents"]) for n in nodes)
     print(f"[finalize] {len(nodes)} events, {n_links} links -> {OUT}\n[usage] {llm.stats}")
     return payload
+
+
+def _write_js(path: Path, name: str, data: object) -> None:
+    text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    path.write_text(f"{name} = {text};\n")
 
 
 if __name__ == "__main__":

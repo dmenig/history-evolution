@@ -2,23 +2,21 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
-# The test covers 1890-1950. HISTORY_EDITION=full covers everything since farming began.
-FULL = os.environ.get("HISTORY_EDITION") == "full"
-FIRST_YEAR, LAST_YEAR = (-10000, 2025) if FULL else (1890, 1950)
-STATE = Path("data/full/state.json" if FULL else "data/state.json")
-TARGET_EVENTS = 150
+# Everything since farming began.
+FIRST_YEAR, LAST_YEAR = -10000, 2025
+STATE = Path("data/full/state.json")
 
-# Looking at one class only leaves room to go deeper: each class is filled up to this many events,
-# as long as they reach the floor (in percent of humanity, like the cutoffs below).
-LENS_EVENTS = 40
-LENS_FLOOR = 0.005
-
-# Share of humanity, in percent: people affected x intensity / people alive.
+# Share of humanity, in percent: people affected x intensity / everyone who lived during the event.
 # The crawl explores everything above CRAWL_CUTOFF; finalize then keeps the top TARGET_EVENTS.
-CRAWL_CUTOFF = 0.02 if FULL else 0.11
+CRAWL_CUTOFF = 0.02
+TARGET_EVENTS = 4000
+
+# The biggest events get more care: their figures and causes are looked up on the web, and their
+# causes are weighed three times instead of once.
+LOOKED_UP = 300
+WEIGHED_OFTEN = 1000
 
 # A campaign inside a larger war must reach this by itself to get its own bubble. Otherwise the
 # world wars would fill the picture with their own pieces.

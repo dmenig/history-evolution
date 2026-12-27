@@ -136,7 +136,7 @@ def test_merging_duplicates_moves_their_links_and_parts(graph, monkeypatch):
     # Shown in order of date: cause, civil war, revolution.
     answer = {"items": [{"keep": 2, "drop": 3}]}
     monkeypatch.setattr(finalize, "ask", lambda *a, **k: answer)
-    assert finalize.merge_same(g, [list(g.events)]) == {"revolution": "civil war"}
+    assert finalize.merge_same(g, list(g.events)) == {"revolution": "civil war"}
     assert "revolution" not in g.events
     assert {(x["parent"], x["child"]) for x in g.links} == {("cause", "civil war")}
     assert g.whole_of("battle") == "civil war"
@@ -155,16 +155,6 @@ def test_a_campaign_needs_more_weight_than_an_event_of_its_own(graph):
     value = g.importance()
     kept = {t for t in value if finalize.deserves_bubble(g, t, value)}
     assert kept == {"war", "great front", "genocide", "flood"}
-
-
-def test_a_settled_event_never_disappears(graph, monkeypatch):
-    g = graph([event("pacific war", 1941.9, 5), event("war in china", 1937.5, 5),
-               event("raid", 1942.0, 0.1)])  # fmt: skip
-    # Shown in order of date: war in china, pacific war, raid.
-    answer = {"items": [{"keep": 1, "drop": 2}, {"keep": 3, "drop": 2}]}
-    monkeypatch.setattr(finalize, "ask", lambda *a, **k: answer)
-    settled = frozenset({"pacific war", "war in china"})
-    assert finalize.merge_same(g, [list(g.events)], settled) == {"raid": "pacific war"}
 
 
 def test_weight_is_how_much_less_likely_it_was_without_the_cause(graph, monkeypatch):
@@ -189,14 +179,37 @@ def test_a_weighted_link_passes_importance_on_with_its_square(graph):
     assert value["shot"] == pytest.approx(10 * INHERIT_MOST / 4)
 
 
-def test_a_lens_fills_up_with_the_next_biggest_of_its_class(graph, monkeypatch):
-    monkeypatch.setattr(finalize, "LENS_EVENTS", 2)
-    g = graph(
-        [event(t, 1900.0, i) | {"kind": k}
-         for t, i, k in [("a", 5, "famine"), ("b", 1, "epidemic"), ("c", 0.5, "famine"),
-                         ("d", 0.001, "war"), ("e", 0.2, "war")]]
-    )  # fmt: skip
-    assert finalize.lens_only(g, g.importance(), ["a"]) == ["b", "e"]
+def test_consequences_add_up_in_proportion_to_what_they_owe():
+    order = ("shot", "war", "flu", "flood")
+    pairs = [("shot", "war", 0.8), ("war", "flu", 0.5)]
+    total = finalize.with_consequences(order, pairs, [0.0, 10.0, 6.0, 1.0])
+    assert total == pytest.approx([0.8 * 10 + 0.4 * 6, 10 + 0.5 * 6, 6, 1])
+
+
+def test_an_event_is_shown_its_neighbours_and_the_big_events_of_its_past(graph, monkeypatch):
+    monkeypatch.setattr(finalize, "NEARBY", 12)
+    many = [event(f"e{i}", 1000.0 + i, 0.03) | {"region": "Europe"} for i in range(200)]
+    many[5]["impact"] = 20
+    g = graph(many)
+    value = g.importance()
+    listed = finalize.around(g, "e150", value, finalize.by_date(g, set(value)))
+    assert "e150" not in listed
+    assert {"e149", "e148", "e151", "e5"} <= set(listed)
+    assert len(listed) <= 14
+
+
+def test_small_events_have_their_causes_weighed_once(graph, monkeypatch):
+    g = graph([event("a", 1900.0), event("b", 1901.0), event("c", 1902.0)])
+    runs = []
+
+    def ask(prompt, schema, run=0):
+        runs.append(run)
+        return {"items": [{"n": 1, "anyway": 20}]}
+
+    monkeypatch.setattr(finalize, "ask", ask)
+    out = finalize.weigh(g, [link("a", "b"), link("b", "c")], once={"c"})
+    assert [x["weight"] for x in out] == [0.8, 0.8]
+    assert sorted(runs) == [0, 0, 1, 2]
 
 
 def test_kinship_multiplies_along_chains_and_reaches_siblings():
@@ -228,7 +241,7 @@ def test_descent_follows_the_strongest_cause_without_circles(graph):
         "x": [{"id": "y", "weight": 0.9}],
         "y": [{"id": "x", "weight": 0.8}, {"id": "old", "weight": 0.3}],
     }
-    assert finalize.descent(g, parents, set()) == {"x": "y", "y": "old"}
+    assert finalize.descent(g, parents) == {"x": "y", "y": "old"}
 
 
 def test_scoring_sees_the_figures_found_online(graph, monkeypatch):

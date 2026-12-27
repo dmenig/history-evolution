@@ -21,6 +21,9 @@ PUSH = 3.0  # how much keeping strangers apart counts, against keeping relatives
 # picture also works for colour-blind readers.
 AXES = np.array([1.0, 0.6, 1.0])
 TRIES, STEPS, SHAKY_STEPS = 24, 350, 150
+CORE = 700  # the biggest events settle first, and the thousands of others find their place among them
+LATE_STEPS = 120
+FAINT = 0.02  # below this, a shared origin no longer counts
 
 _LMS = np.linalg.inv(
     [
@@ -48,17 +51,29 @@ _COLOUR_BLIND = np.array(
 )
 
 
-def kinship(weights: np.ndarray) -> np.ndarray:
-    """0 to 1 for each pair: how much of a common origin they share.
+def owed(weights: np.ndarray) -> np.ndarray:
+    """How much each event (column) owes to each other one (row), near or far, from 0 to 1.
 
-    `weights[a, b]` is how much b owes to a. Along a chain of causes the weights multiply.
+    `weights[a, b]` is how much b owes to a directly. Along a chain of causes the weights multiply,
+    and the strongest chain counts.
     """
-    down = np.maximum(weights, np.eye(len(weights)))
+    down = np.maximum(weights, np.eye(len(weights), dtype=weights.dtype))
+    # Only the rows and columns a cause really touches: most pairs of events have nothing in common.
     for k in range(len(down)):
-        down = np.maximum(down, down[:, k : k + 1] * down[k : k + 1, :])
+        rows, cols = np.flatnonzero(down[:, k] > FAINT), np.flatnonzero(down[k] > FAINT)
+        block = np.ix_(rows, cols)
+        down[block] = np.maximum(down[block], np.outer(down[rows, k], down[k, cols]))
+    return down
+
+
+def kinship(weights: np.ndarray) -> np.ndarray:
+    """0 to 1 for each pair: how much of a common origin they share."""
+    down = owed(weights)
     shared = np.zeros_like(down)
     for origin in down:
-        shared = np.maximum(shared, np.outer(origin, origin))
+        reached = np.flatnonzero(origin > FAINT)
+        block = np.ix_(reached, reached)
+        shared[block] = np.maximum(shared[block], np.outer(origin[reached], origin[reached]))
     np.fill_diagonal(shared, 0)
     return shared
 
@@ -119,38 +134,69 @@ def _settle(pull: np.ndarray, push: np.ndarray, seed: int) -> np.ndarray:
     return points
 
 
+def _join(points: np.ndarray, pull: np.ndarray, push: np.ndarray, late: np.ndarray) -> np.ndarray:
+    """Let the `late` events find their colours among the others, which no longer move."""
+    points, speed = points.copy(), 0.0
+    pull = pull[late] / np.maximum(pull[late].sum(1, keepdims=True), 1e-9)
+    push = PUSH * push[late] / np.maximum(push[late].sum(1, keepdims=True), 1e-9)
+    for _ in range(LATE_STEPS):
+        gap = points[late][:, None] - points[None]
+        near = np.exp(-(gap**2 @ AXES.astype(gap.dtype)) / REACH**2)
+        force = np.einsum("ij,ijk->ik", pull - push * near, gap) * AXES
+        speed = 0.8 * speed - 0.2 * force
+        points[late] = _fit(points[late] + speed)
+    return points
+
+
 def colours(
-    ids: list[str], links: list[tuple[str, str, float]], minor: set[str] = frozenset()
+    ids: list[str], links: list[tuple[str, str, float]], value: dict[str, float] | None = None
 ) -> dict[str, str]:
-    """{id: css colour}. Events in `minor` adapt to the others more than they shape the picture."""
+    """{id: css colour}, for events in order of date. The biggest by `value` shape the picture."""
     place = {t: i for i, t in enumerate(ids)}
-    weights = np.zeros((len(ids), len(ids)))
+    weights = np.zeros((len(ids), len(ids)), dtype=np.float32)
     for parent, child, weight in links:
         weights[place[parent], place[child]] = weight
     linked = np.flatnonzero(weights.sum(0) + weights.sum(1))
     if not len(linked):
         return dict.fromkeys(ids, GREY)
-    say = np.array([0.4 if ids[i] in minor else 1.0 for i in linked])
-    say = np.outer(say, say)
     kin = kinship(weights)[np.ix_(linked, linked)]
     direct = np.maximum(weights, weights.T)[np.ix_(linked, linked)]
-    # Half the period descends from the world wars. Kinship at a distance therefore counts for
-    # little, or that whole family would share one colour.
-    pull = (direct**2 + 0.1 * kin**4) * say
-    push = (1 - np.maximum(direct, 0.7 * kin)) * say * (1 - np.eye(len(linked)))
-    pull, push = pull / pull.sum(), PUSH * push / max(push.sum(), 1e-9)
+    # Much of modern history descends from the world wars. Kinship at a distance therefore counts
+    # for little, or that whole family would share one colour.
+    pull = direct**2 + 0.1 * kin**4
+    # Two events are only compared when they are near each other on the page, and a few dozen
+    # colours have to serve thousands of events: those far apart in time may share one.
+    distance = np.abs(linked[:, None] - linked[None]) / len(ids)
+    seen_together = 0.1 + 0.9 * np.exp(-distance / 0.1) if len(ids) > CORE else 1.0
+    push = (1 - np.maximum(direct, 0.7 * kin)) * seen_together * (1 - np.eye(len(linked)))
+    push = push.astype(np.float32)
+
+    size = np.array([value[ids[i]] if value else 1.0 for i in linked])
+    core = np.sort(np.argsort(-size, kind="stable")[:CORE])
+    grid = np.ix_(core, core)
+    few = pull[grid] / max(pull[grid].sum(), 1e-9), PUSH * push[grid] / max(push[grid].sum(), 1e-9)
 
     # Where it settles depends on the start, so it starts many times, and the picture in which
     # kinship is easiest to read wins.
     with ThreadPoolExecutor(8) as pool:
-        tries = list(pool.map(lambda seed: _settle(pull, push, seed), range(TRIES)))
-    judged = np.flatnonzero(say.diagonal() == 1) if len(minor) < len(ids) else slice(None)
-    best = max(
-        tries, key=lambda t: readability(t[judged], *(m[judged][:, judged] for m in (direct, kin)))
-    )
+        tries = list(pool.map(lambda seed: _settle(*few, seed), range(TRIES)))
+    best = max(tries, key=lambda t: readability(t, direct[grid], kin[grid]))
+
+    late = np.setdiff1d(np.arange(len(linked)), core)
+    points = np.zeros((len(linked), 3), dtype=np.float32)
+    points[core] = best
+    if len(late):
+        # Each starts next to its strongest relative that already has a colour.
+        rng = np.random.default_rng(0)
+        tie = kin[np.ix_(late, core)] + 2 * direct[np.ix_(late, core)]
+        start = np.where(tie.max(1) > 0, tie.argmax(1), rng.integers(0, len(core), len(late)))
+        points[late] = _fit(best[start] + rng.normal(0, 0.01, (len(late), 3)))
+        points = _join(points, pull, push, late)
+        print(f"  colours: {readability(best, direct[grid], kin[grid]):.0%} readable among the "
+              f"biggest, {readability(points, direct, kin):.0%} overall")  # fmt: skip
 
     out = dict.fromkeys(ids, GREY)
-    for i, (light, a, b) in zip(linked, best):
+    for i, (light, a, b) in zip(linked, points):
         hue = np.degrees(np.arctan2(b, a)) % 360
         out[ids[i]] = f"oklch({light:.3f} {np.hypot(a, b):.3f} {hue:.1f})"
     return out

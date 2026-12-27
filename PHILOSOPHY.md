@@ -15,7 +15,7 @@ Understand all of history from one picture. It is the counterpart of the music e
 - **Causes have weights.** The weight of a cause is how much less likely the event would have been without it.
 - **History through one lens.** One type of event can be looked at alone, to follow wars, laws or inventions across the period. So can one region or one country, and the two combine: laws in India, wars in Africa.
 - **Built cheaply.** Haiku does the bulk of the work from the command line, on a Claude subscription.
-- **Start small.** A first version covers 1890–1950 with about 150 events. If it helps, the full version aims for about 4,000.
+- **Start small, then all of it.** A first version covered 1890–1950 with about 150 events. This one goes from the first farmers to today, with about 4,000.
 
 ## The choices made along the way
 
@@ -25,7 +25,9 @@ Impact is people affected × intensity, divided by everyone who lived during the
 ### Only direct effects are counted, for as long as they last
 The people affected by an event are those whose life the event itself changed, however long it went on. A slave trade that lasted three centuries counts all three. An invention, a law or an idea with no end date counts its first hundred years. Such an event is compared with everyone who lived over those same years, since a century sees many more people than any one day. A change of regime or of law reaches everyone who lives under it, most of them lightly.
 
-What came through another event is never included. The people caught in a war belong to the war, and none of them to the treaty or the shot that led to it. The model scoring an event is told to leave its consequences out, because it would weigh them differently each time. If an event matters through what it led to, that is worked out from the links and their weights, by one rule that is the same for all.
+What came through another event is never included. The people caught in a war belong to the war, and none of them to the treaty or the shot that led to it. The model scoring an event is told to leave its consequences out, because it would weigh them differently each time. If an event matters through what it led to, that is worked out from the links and their weights, by one rule that is the same for all: it is credited with a part of each later event, as large as what that event owes to it.
+
+The page shows both. Bubbles are sized by direct effects, and one button switches to direct effects plus consequences, where the assassination of Franz Ferdinand turns from a speck into one of the largest events there are.
 
 ### History needs a cutoff
 Genres run out; events do not, because there is always a smaller one. "Until nothing new" therefore means "until nothing new is big enough". A small event still gets in when it was a major cause of a big one, as with the assassination of Franz Ferdinand. That inherited importance fades with every step back, so the search ends.
@@ -55,22 +57,25 @@ No complete list of events exists. The start is Wikipedia's curated "vital artic
 Time runs left to right, and each world region has its own band, so the vertical position means something. Countries appear on the map, in their borders of the time.
 
 ### The cheap model does the bulk, a stronger one checks the top
-Haiku finds, scores and links everything, and gives each score three times so that the middle one counts. Sonnet does the biggest events, where a mistake would show most.
+Haiku finds, scores and links everything, and gives each score three times so that the middle one counts. Sonnet does the biggest events, where a mistake would show most. The causes of the thousand most important events are weighed three times, and those of the others once.
 
 ### It reads before it judges
-Exploring happens from memory, because thousands of quick estimates are enough to tell a big event from a small one. Once an event is on the page, two things are looked up on the web: figures (how many died or fled, or how many people a law, a regime or an invention reached), and what historians say caused it. Both are shown with their source. This moves some events in or out, and brings in causes nobody had named, so it is repeated until every event shown has been checked.
+Exploring happens from memory, because thousands of quick estimates are enough to tell a big event from a small one. For the few hundred most important events, two things are then looked up on the web: figures (how many died or fled, or how many people a law, a regime or an invention reached), and what historians say caused it. Both are shown with their source. This moves some events up or down, and brings in causes nobody had named, so it is repeated until all of the most important ones have been checked. The thousands of smaller events rest on the model's memory alone.
 
 Looking up and judging are separate steps. When the model did both at once, it took the first number on the page for the answer: the February Revolution shrank to its 1,300 dead, out of a country of 160 million that lost its regime. So the web step only collects, and the events are then scored side by side with the figures at hand.
 
 A source that does not mention a cause proves nothing against it. Causes are only weighed down by what historians say.
 
 ### Colour is lineage, icons are types
-As in the music graph, colour depends on where an event comes from. The rule is that the more one event owes to another, the closer their colours should be, and that events with nothing in common should look different. No simple formula does both well, so the colours are solved for: linked events pull each other together in proportion to the weight of the link, unrelated ones push each other apart, and the colours are where this settles. It takes every cause into account, not only the strongest. Lightness varies as well as hue, so that it also works for colour-blind readers. Events linked to nothing are grey.
+As in the music graph, colour depends on where an event comes from. The rule is that the more one event owes to another, the closer their colours should be, and that events with nothing in common should look different. No simple formula does both well, so the colours are solved for: linked events pull each other together in proportion to the weight of the link, unrelated ones push each other apart, and the colours are where this settles. It takes every cause into account, not only the strongest. Lightness varies as well as hue, so that it also works for colour-blind readers. Events linked to nothing are grey. With thousands of events and only a few dozen colours that the eye can tell apart, two events far apart in time may share a colour without being related.
 
 The first version coloured events by type, with only three types. That said little about how history connects, and "change" covered too much. There are now ten types, each with its own icon: war, uprising, repression, rule and occupation, treaty and new state, law and reform, economy, famine and disease and disaster, invention, ideas and movements.
 
-### A lens goes deeper instead of hiding the rest
-Fading everything but the inventions would leave six bubbles on an empty page. Looking at one type or one place redraws the picture around it: smaller events come in that the full view has no room for, and sizes are compared within the view. Colours stay the same as in the full view.
+### Zooming in goes deeper
+Four thousand names do not fit on a screen. From afar only the biggest events are more than dots, and the smaller ones appear with their names as you zoom in, like towns on a map. Recent centuries get more room than ancient ones, because far more is known about them.
+
+### A lens redraws the picture
+Fading everything but the inventions would leave a few bubbles on an empty page. Looking at one type or one place redraws the picture around it, and sizes are compared within the view. Colours stay the same as in the full view.
 
 The map shows the states of the time, but the list of countries is today's, because people look for Pakistan or Czechia and not for the British Raj or Austria-Hungary. An event belongs to a country when people living on its present land were directly affected. Sizes remain a share of humanity, so in the view of a small country the world wars still tower over its own events.
 
@@ -81,9 +86,10 @@ Causes rarely stay within one type: a law leads to a war that leads to a law. Wh
 - **The numbers are estimates by a language model,** steadied by fixed reference events and by figures found online. A source gives a death toll or a number of displaced; how many more lives changed, and how much, is still the model's estimate. Read them as orders of magnitude, good for comparing, not for quoting.
 - **The reference events are a judgement call.** Changing them moves everything else.
 - **Small peoples weigh little.** Sizing by share of humanity favours China, India, Russia and the world wars. An atrocity that destroyed a small people can fall below the cutoff. That follows from the choice of measure and says nothing about how grave it was.
-- **What builds up slowly is hard to see.** The spread of schooling has no single date, so it shows less than a war does. Events that began before the period are left out even when they went on into it.
+- **What builds up slowly is hard to see.** The spread of schooling has no single date, so it shows less than a war does.
 - **Causes are simplified.** Historians argue about most of these links; the graph shows the widely accepted ones.
 - **A weight is a thought experiment.** Nobody can rerun history without the First World War. The weights rank causes sensibly; a few points of difference mean nothing.
 - **A colour is a hint.** Hundreds of events share a few dozen shades one can tell apart, so two events of the same colour are probably related, and the lines say how.
 - **Old borders are approximate.** Colonies are often grouped, some states are missing in some years, and peoples without a state do not appear.
+- **The far past is thin.** Before writing there are few events to name, their dates can be off by centuries, and their numbers are guesses on top of guesses. The atlas of borders starts in 3400 BCE.
 - **Coverage follows what is written in English.** Asking region by region reduces that bias without removing it.

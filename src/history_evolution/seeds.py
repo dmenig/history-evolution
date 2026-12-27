@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 from . import prompts
-from .config import CLASS_OF, FIRST_YEAR, FULL, LAST_YEAR, REGIONS
+from .config import CLASS_OF, REGIONS
 from .llm import ask, ask_all
 from .wiki import vital_titles
 
 TITLES_PER_CALL = 200
-REGION_SPAN = 15
 # Longer spans where less is known. Each is asked for its biggest events, per region and per type.
-FULL_SPANS = [
+SPANS = [
     -10000, -4000, -2000, -1000, -500, -250, 1, 250, 500, 700, 900, 1050, 1200, 1300, 1400, 1500,
     1560, 1620, 1680, 1740, 1780, 1810, 1840, 1865, 1890, 1905, 1914, 1925, 1939, 1950, 1965, 1980,
     1995, 2010, 2026,
@@ -18,10 +17,7 @@ FULL_SPANS = [
 
 
 def spans() -> list[tuple[int, int]]:
-    if FULL:
-        return [(a, b - 1) for a, b in zip(FULL_SPANS, FULL_SPANS[1:])]
-    out = [(y, y + REGION_SPAN - 1) for y in range(FIRST_YEAR, LAST_YEAR, REGION_SPAN)]
-    return [*out[:-1], (out[-1][0], LAST_YEAR)]
+    return [(a, b - 1) for a, b in zip(SPANS, SPANS[1:])]
 
 
 def from_vital_articles() -> list[str]:
@@ -62,8 +58,6 @@ def from_types() -> list[str]:
 def seed_names() -> list[str]:
     vital, regional = from_vital_articles(), from_regions()
     print(f"  {len(vital)} from vital articles, {len(regional)} from regions", flush=True)
-    if not FULL:
-        return sorted({*vital, *regional})
     typed = from_types()
     print(f"  {len(typed)} from types of event", flush=True)
     return sorted({*vital, *regional, *typed})

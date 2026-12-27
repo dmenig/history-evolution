@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>History evolution</title>
-<meta name="claude:search" content="An interactive timeline of the events that changed the most lives, 1890 to 1950: wars, epidemics, famines, inventions, laws and movements, drawn as bubbles sized by share of humanity, coloured by lineage and linked by cause. Hover an event for its causes, consequences and a map with the borders of that year; click to follow the chain. A dark causal graph of world history, like a family tree of events.">
+<meta name="claude:search" content="An interactive timeline of about 4,000 events that changed the most lives, from the first farmers to today: wars, epidemics, famines, inventions, laws and movements, drawn as bubbles sized by share of humanity, coloured by lineage and linked by cause. Hover an event for its causes, consequences and a map with the borders of the time; click to follow the chain. A dark causal graph of world history, like a family tree of events.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500&family=Inter:wght@400;500;600&display=swap">
 <style>
@@ -111,6 +111,7 @@ td button:hover{text-decoration:underline}
   <div class="tools">
     <select id="place" aria-label="Show only events that touched one region or country"></select>
     <input id="search" type="search" placeholder="Find an event" list="names" aria-label="Find an event"><datalist id="names"></datalist>
+    <button id="through" aria-pressed="false" title="Size each event by its direct effects plus those of what it led to">With consequences</button>
     <button id="listbtn" aria-pressed="false">List</button>
     <button id="helpbtn" aria-pressed="false">How to read</button>
   </div>
@@ -119,18 +120,18 @@ td button:hover{text-decoration:underline}
 <main>
   <svg id="chart" role="img" aria-label="Timeline of events linked by cause. The List button gives the same events as a table."></svg>
   <div id="help">
-    <p><b>Size</b> is a share of humanity: people directly affected × how hard it hit them, out of everyone alive that year.</p>
-    <p><b>Left to right</b> is when it began. Busy years are given more room. <b>Rows</b> are where most of the people affected lived.</p>
-    <p><b>Colour</b> is lineage: the more one event owes to another, the closer their colours. Grey events have no link to another one here. <b>Icons</b> are the type of event.</p>
+    <p><b>Size</b> is a share of humanity: people directly affected × how hard it hit them, out of everyone who lived while it lasted. A law, an idea or an invention counts its first hundred years. <b>With consequences</b> adds what each event led to, in proportion to the weight of the links.</p>
+    <p><b>Left to right</b> is when it began. Busy years are given more room, and smaller events appear as you zoom in. <b>Rows</b> are where most of the people affected lived.</p>
+    <p><b>Colour</b> is lineage: the more one event owes to another, the closer their colours. Far apart in time, the same colour can come back without a link. Grey events have no link to another one here. <b>Icons</b> are the type of event.</p>
     <p><b>Lines</b> run from cause to consequence, thicker when the cause mattered more. Open an event to see how likely it was to happen anyway without each cause. Each cause is judged alone, so these do not add up to 100%. Small bubbles are there because they set off something big.</p>
-    <p><b>The row of types</b> shows one type alone, with smaller events added. Shift-click to combine several. <b>Whole world</b> opens a list of regions and of today's countries: pick one to see only what touched people there. The two work together.</p>
-    <p>Sizes, links and weights are estimates by an AI model (Claude), from figures and historians' views it found online. Each event names its sources. Good for comparing events, not for quoting. Borders: <a href="https://github.com/Seshat-Global-History-Databank/cliopatria">Cliopatria</a>, CC BY 4.0, simplified.</p>
+    <p><b>The row of types</b> shows one type alone. Shift-click to combine several. <b>Whole world</b> opens a list of regions and of today's countries: pick one to see only what touched people there. The two work together.</p>
+    <p>Sizes, links and weights are estimates by an AI model (Claude), and for the biggest events from figures and historians' views it found online, named on each. Good for comparing events, not for quoting. Borders: <a href="https://github.com/Seshat-Global-History-Databank/cliopatria">Cliopatria</a>, CC BY 4.0, simplified.</p>
   </div>
   <div id="card"></div>
   <aside id="panel" aria-live="polite"></aside>
   <div id="list"></div>
 </main>
-<script>window.BORDERS = {};</script>
+<script>window.BORDERS = {}; window.DETAILS = {};</script>
 <script src="vendor/d3.min.js"></script>
 <script src="data.js"></script>
 <script src="app.js"></script>

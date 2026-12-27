@@ -231,6 +231,10 @@ class Graph:
             e["impact"] = median(shares)
             e["impact_range"] = [shares[0], shares[-1]]
 
+    def unscored(self) -> list[str]:
+        """Events the model skipped when it scored their group."""
+        return [t for t, e in self.events.items() if e["status"] == "in" and "impact" not in e]
+
     def look_up(self, titles: list[str]) -> None:
         """Find figures on the web for each event, for `score` to use and for readers to check.
 
@@ -361,6 +365,7 @@ def crawl(rounds: int = MAX_ROUNDS) -> Graph:
         g.settle_wholes()
         g.save()
     for n in range(1, rounds + 1):
+        g.score(g.unscored())
         value = g.importance()
         todo = [t for t, v in value.items() if v >= CRAWL_CUTOFF and t not in g.asked]
         kept = sum(v >= CRAWL_CUTOFF for v in value.values())

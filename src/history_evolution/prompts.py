@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .config import CLASS_OF, FIRST_YEAR, FULL, LAST_YEAR, REGIONS
+from .config import CLASS_OF, FIRST_YEAR, LAST_YEAR, REGIONS
 
 STR, INT, NUM, BOOL = ({"type": t} for t in ("string", "integer", "number", "boolean"))
 STRENGTH = {"enum": ["minor", "mid", "major"]}
@@ -22,9 +22,8 @@ def rows(**props: dict) -> dict:
 NUMBERS = {"type": "array", "items": INT}
 WINDOW = f"{FIRST_YEAR}-{LAST_YEAR}"
 
-# What only matters once history goes back further than the last two centuries.
-SMALL_WORLD = " (or, before 1500, one person in a thousand alive at the time)" if FULL else ""
-MINUS = "\n- Years BCE are negative, in the same form: -0221, -3100, -10000." if FULL else ""
+SMALL_WORLD = " (or, before 1500, one person in a thousand alive at the time)"
+MINUS = "\n- Years BCE are negative, in the same form: -0221, -3100, -10000."
 FILTER_SCHEMA = obj(keep=NUMBERS)
 FILTER = f"""Below are numbered Wikipedia article titles. Return the numbers of those that are:
 - a datable event or change (war, epidemic, famine, disaster, invention, law, treaty, revolution,

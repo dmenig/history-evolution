@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import zipfile
 from functools import cache
+from math import floor
 from pathlib import Path
 
 from shapely.geometry import box, mapping, shape
@@ -20,6 +21,9 @@ ZIP = Path("data/cliopatria/cliopatria.geojson.zip")
 LAND = Path("data/land-110m.geojson")
 OUT = Path("docs/borders")
 SIMPLIFY_DEG = 0.2
+# The first year of each file. The atlas starts in 3400 BCE.
+PERIODS = [-3400, -1000, -300, 1, 300, 600, 800, 1000, 1150, 1250, 1350, 1450, 1550, 1650, 1730, 1780]
+PERIODS += range(1810, LAST_YEAR, 15)
 
 # Cliopatria's group names for scattered colonies are unclear on their own.
 PLAIN_NAME = {
@@ -62,7 +66,8 @@ def affected_states(events: list[dict]) -> dict[str, dict]:
     """{event title: {year, main, also}}, choosing only among states that existed that year."""
     by_year: dict[int, list[dict]] = {}
     for e in events:
-        by_year.setdefault(int(e["t0"]), []).append(e)
+        if e["t0"] >= PERIODS[0]:
+            by_year.setdefault(floor(e["t0"]), []).append(e)
     jobs = [(year, part) for year, evs in sorted(by_year.items()) for part in _chunks(evs, 8)]
     names = {year: list(states_in(year)) for year in by_year}
 
@@ -92,7 +97,7 @@ def affected_states(events: list[dict]) -> dict[str, dict]:
 
     collect(jobs, "states touched")
     # An event sometimes gets lost in a group: ask again for it alone.
-    alone = [(int(e["t0"]), [e]) for e in events if e["title"] not in out]
+    alone = [(y, [e]) for y, evs in sorted(by_year.items()) for e in evs if e["title"] not in out]
     collect(alone, "states touched, again")
     return out
 
@@ -112,16 +117,28 @@ def _slim(geometry: dict) -> dict | None:
     return {"type": "MultiPolygon", "coordinates": rings}
 
 
-def write_year_files(years: set[int]) -> None:
-    """One small script per year, loaded only when an event of that year is opened."""
+def write_borders() -> list[int]:
+    """One small script per period, loaded only when an event of that time is opened.
+
+    Each holds {state: [[first year, last year, shape], ...]}. Returns the years periods start.
+    """
     OUT.mkdir(parents=True, exist_ok=True)
+    for old in OUT.glob("*.js"):
+        old.unlink()
     land = unary_union(
         [shape(f["geometry"]).buffer(0) for f in json.loads(LAND.read_text())["features"]]
     )
     _write("land", _slim(mapping(land.intersection(box(-180, -57, 180, 84)))))  # no Antarctica
-    for year in sorted(years):
-        slim = {name: _slim(geometry) for name, geometry in states_in(year).items()}
-        _write(str(year), {name: g for name, g in slim.items() if g})
+    slim = [_slim(f["geometry"]) for f in _rows()]
+    for start, end in zip(PERIODS, [*PERIODS[1:], LAST_YEAR + 1]):
+        states: dict[str, list] = {}
+        for f, geometry in zip(_rows(), slim):
+            p = f["properties"]
+            if p["FromYear"] < end and p["ToYear"] >= start and geometry:
+                name = PLAIN_NAME.get(p["Name"], p["Name"])
+                states.setdefault(name, []).append([p["FromYear"], p["ToYear"], geometry])
+        _write(str(start), dict(sorted(states.items())))
+    return PERIODS
 
 
 def _write(name: str, data: object) -> None:
