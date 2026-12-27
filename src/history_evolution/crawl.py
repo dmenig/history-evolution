@@ -1,0 +1,310 @@
+"""Grow the graph: score events, ask the important ones for parents and children, repeat.
+
+It stops when no event above the cutoff is left unasked.
+State is one JSON file, saved after every round; model answers are cached, so it can be resumed.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from calendar import isleap
+from datetime import date
+from pathlib import Path
+from statistics import median
+from typing import Any
+
+from . import llm, prompts
+from .config import (
+    CRAWL_CUTOFF,
+    FIRST_YEAR,
+    GROUP_OF,
+    INHERIT,
+    LAST_YEAR,
+    world_population,
+)
+from .llm import ask, ask_all
+from .seeds import seed_names
+from .wiki import Resolver
+
+STATE = Path("data/state.json")
+BATCH = 10
+SCORE_RUNS = 3
+MAX_ROUNDS = 12
+
+
+def to_year(text: str, *, end: bool = False) -> float | None:
+    """'1914-07-28' -> 1914.57. A bare year means its start, or its last day when `end`."""
+    m = re.fullmatch(r"\s*(-?\d{1,4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?\s*", text or "")
+    if not m:
+        return None
+    year, month, day = int(m[1]), m[2], m[3]
+    if month is None or year < 1:
+        return year + (0.999 if end else 0.0)
+    try:
+        when = date(year, int(month), int(day) if day else (28 if end else 1))
+    except ValueError:
+        return float(year)
+    return round(year + (when.timetuple().tm_yday - 1) / (366 if isleap(year) else 365), 4)
+
+
+def precision(text: str) -> float:
+    """How far off a date may be, in years, given how precisely it is written."""
+    return {0: 1.0, 1: 1 / 12}.get((text or "").strip("-").count("-"), 0.0)
+
+
+def _chunks(items: list, size: int) -> list[list]:
+    return [items[i : i + size] for i in range(0, len(items), size)]
+
+
+def _by_number(answer: dict, batch: list) -> list[tuple[Any, dict]]:
+    return [(batch[r["n"] - 1], r) for r in answer["items"] if 1 <= r["n"] <= len(batch)]
+
+
+class Graph:
+    def __init__(self) -> None:
+        saved = json.loads(STATE.read_text()) if STATE.exists() else {}
+        self.events: dict[str, dict] = saved.get("events", {})
+        self.links: list[dict] = saved.get("links", [])
+        self.asked: set[str] = set(saved.get("asked", []))
+        self.unmatched: dict[str, int] = saved.get("unmatched", {})
+        self.names = Resolver()
+
+    def save(self) -> None:
+        STATE.parent.mkdir(parents=True, exist_ok=True)
+        data = {
+            "events": self.events,
+            "links": self.links,
+            "asked": sorted(self.asked),
+            "unmatched": self.unmatched,
+        }
+        STATE.write_text(json.dumps(data, ensure_ascii=False, indent=1))
+
+    # --- names -> articles -------------------------------------------------
+
+    def to_articles(self, wanted: dict[str, int | None]) -> dict[str, str]:
+        """{name: year hint} -> {name: article title}. Names with no article are left out."""
+        found = self.names.resolve(list(wanted))
+        out = {n: page["title"] for n, page in found.items() if page}
+        lost = [n for n, page in found.items() if not page and n not in self.unmatched]
+        if lost:
+            hints = self.other_titles(lost, wanted)
+            pages = self.names.resolve(sorted({t for ts in hints.values() for t in ts}))
+            hints = {n: [t for t in ts if pages.get(t)] for n, ts in hints.items()}
+            self.unmatched |= {n: wanted[n] or 0 for n in lost if not hints.get(n)}
+            lost = [n for n in lost if hints.get(n)]
+
+            def match(batch: list[str]) -> list[tuple[str, str | None]]:
+                blocks = []
+                for i, name in enumerate(batch, 1):
+                    lines = [f"{i}. {name} ({wanted[name] or 'year unknown'})"]
+                    for j, title in enumerate(hints[name], 1):
+                        lines.append(f"   {j}) {title}: {pages[title]['about']}")
+                    blocks.append("\n".join(lines))
+                prompt = prompts.MATCH.format(items="\n".join(blocks))
+                answer = ask(prompt, prompts.MATCH_SCHEMA, effort="low")
+                return [
+                    (
+                        name,
+                        hints[name][r["choice"] - 1]
+                        if 1 <= r["choice"] <= len(hints[name])
+                        else None,
+                    )
+                    for name, r in _by_number(answer, batch)
+                ]
+
+            for _, pairs in ask_all(_chunks(lost, 15), match, "match names"):
+                for name, title in pairs:
+                    page = pages.get(title) if title else None
+                    if page:
+                        self.names.known[name] = page
+                        out[name] = page["title"]
+                    else:
+                        self.unmatched[name] = wanted[name] or 0
+        return out
+
+    def other_titles(self, names: list[str], years: dict[str, int | None]) -> dict[str, list[str]]:
+        def guess(batch: list[str]) -> list[tuple[str, dict]]:
+            text = "\n".join(f"{i}. {n} ({years[n] or '?'})" for i, n in enumerate(batch, 1))
+            prompt = prompts.TITLES.format(items=text)
+            return _by_number(ask(prompt, prompts.TITLES_SCHEMA, effort="low"), batch)
+
+        got = ask_all(_chunks(names, 25), guess, "other titles")
+        return {name: r["titles"][:3] for _, pairs in got for name, r in pairs}
+
+    # --- description and score --------------------------------------------
+
+    def add(self, titles: set[str]) -> None:
+        new = sorted(t for t in titles if t not in self.events)
+        pages = self.names.resolve(new)
+
+        def describe(batch: list[str]) -> list[tuple[str, dict]]:
+            text = "\n".join(
+                f"{i}. {t}: {pages[t]['about']}" for i, t in enumerate(batch, 1)
+            )
+            return _by_number(
+                ask(prompts.DESCRIBE.format(items=text), prompts.DESCRIBE_SCHEMA), batch
+            )
+
+        fresh: list[str] = []
+        for _, got in ask_all(_chunks(new, BATCH), describe, "describe"):
+            for title, r in got:
+                start = to_year(r["start"])
+                ok = r["is_event"] and start is not None
+                inside = ok and FIRST_YEAR <= start < LAST_YEAR + 1
+                self.events[title] = {
+                    "title": title,
+                    "status": "in" if inside else ("outside" if ok else "not an event"),
+                    "label": r["label"].strip() or title,
+                    "start": r["start"],
+                    "end": r["end"],
+                    "t0": start,
+                    "t1": max(to_year(r["end"], end=True) or start or 0, start or 0),
+                    "kind": r["kind"],
+                    "group": GROUP_OF[r["kind"]],
+                    "region": r["region"],
+                    "part_of": r["part_of"],
+                    "description": r["description"],
+                }
+                if inside:
+                    fresh.append(title)
+        self.score(fresh)
+
+    def score(self, titles: list[str], model: str = llm.HAIKU, runs: int = SCORE_RUNS) -> None:
+        """Median of several independent estimates."""
+        guesses: dict[str, list[tuple[float, float]]] = {}
+        # Events of the same period are judged together, against the same world population.
+        batches = _chunks(sorted(titles, key=lambda t: (self.events[t]["t0"], t)), BATCH)
+
+        def estimate(job: tuple[list[str], int]) -> list[tuple[str, dict]]:
+            batch, run = job
+            evs = [self.events[t] for t in batch]
+            text = "\n".join(
+                f"{i}. {e['title']} ({e['start']} to {e['end'] or 'later'}, {e['region']}): "
+                f"{e['description']}"
+                for i, e in enumerate(evs, 1)
+            )
+            people = f"{round(world_population(evs[-1]['t0']) / 1e7) * 10} million"
+            prompt = prompts.SCORE.format(items=text, population=people)
+            return _by_number(ask(prompt, prompts.SCORE_SCHEMA, model=model, run=run), batch)
+
+        jobs = [(b, run) for b in batches for run in range(runs)]
+        for _, got in ask_all(jobs, estimate, "score"):
+            for title, r in got:
+                guesses.setdefault(title, []).append((r["people"], r["intensity"]))
+        for title, pairs in guesses.items():
+            e = self.events[title]
+            world = world_population(e["t0"])
+            shares = sorted(
+                100 * min(p, world) / world * min(max(i, 0), 100) / 100 for p, i in pairs
+            )
+            e["people"] = round(min(median(p for p, _ in pairs), world))
+            e["intensity"] = round(median(i for _, i in pairs), 1)
+            e["impact"] = median(shares)
+            e["impact_range"] = [shares[0], shares[-1]]
+
+    # --- importance --------------------------------------------------------
+
+    def importance(self, links: list[dict] | None = None) -> dict[str, float]:
+        """Own impact, or what an event inherits from what it caused, whichever is larger."""
+        links = self.links if links is None else links
+        value = {t: e.get("impact", 0.0) for t, e in self.events.items() if e["status"] == "in"}
+        # Children start after their parents, so going back in time settles each event once.
+        below: dict[str, list[dict]] = {}
+        for link in links:
+            below.setdefault(link["parent"], []).append(link)
+        for t in sorted(value, key=lambda t: -self.events[t]["t0"]):
+            for link in below.get(t, []):
+                child = link["child"]
+                if child in value and not self.same_whole(t, child):
+                    value[t] = max(value[t], value[child] * INHERIT[link["strength"]])
+        return value
+
+    def whole_of(self, title: str) -> str | None:
+        """The larger event this one is a component of, as an article title."""
+        name = self.events[title].get("part_of") if title in self.events else None
+        page = self.names.known.get(name) if name else None
+        return page["title"] if page and page["title"] != title else None
+
+    def same_whole(self, a: str, b: str) -> bool:
+        return self.whole_of(a) == b or self.whole_of(b) == a
+
+    # --- parents and children ----------------------------------------------
+
+    def expand(self, titles: list[str]) -> None:
+        def relatives(title: str) -> dict:
+            e = self.events[title]
+            dates = e["start"] + (f" to {e['end']}" if e["end"] not in ("", e["start"]) else "")
+            return ask(
+                prompts.EXPAND.format(
+                    label=e["label"], title=title, dates=dates, description=e["description"]
+                ),
+                prompts.EXPAND_SCHEMA,
+            )
+
+        answers = ask_all(titles, relatives, "parents and children")
+        wanted = {
+            link["name"]: link["year"]
+            for _, a in answers
+            for link in a["parents"] + a["children"]
+            if link["name"].strip()
+        }
+        article = self.to_articles(wanted)
+        self.add(set(article.values()))
+        for title, a in answers:
+            for side in ("parents", "children"):
+                for link in a[side]:
+                    other = article.get(link["name"])
+                    if not other or other == title:
+                        continue
+                    parent, child = (other, title) if side == "parents" else (title, other)
+                    self.links.append(
+                        {
+                            "parent": parent,
+                            "child": child,
+                            "strength": link["strength"],
+                            "why": link["why"],
+                            "said_by": "child" if side == "parents" else "parent",
+                        }
+                    )
+            self.asked.add(title)
+
+    def settle_wholes(self) -> None:
+        """Make sure every 'part of' name points at an article we know about."""
+        wanted = {
+            e["part_of"]: None
+            for e in self.events.values()
+            if e.get("part_of") and e["status"] == "in" and e["part_of"] not in self.names.known
+        }
+        if wanted:
+            self.to_articles(wanted)
+
+
+def crawl(rounds: int = MAX_ROUNDS) -> Graph:
+    g = Graph()
+    if not g.events:
+        print("[seeds]", flush=True)
+        g.add(set(g.to_articles(dict.fromkeys(seed_names())).values()))
+        g.settle_wholes()
+        g.save()
+    for n in range(1, rounds + 1):
+        value = g.importance()
+        todo = [t for t, v in value.items() if v >= CRAWL_CUTOFF and t not in g.asked]
+        kept = sum(v >= CRAWL_CUTOFF for v in value.values())
+        print(
+            f"[round {n}] {len(g.events)} known, {kept} above the cutoff, "
+            f"{len(todo)} still to ask",
+            flush=True,
+        )
+        if not todo:
+            print("[done] nothing new is big enough", flush=True)
+            break
+        g.expand(todo)
+        g.settle_wholes()
+        g.save()
+    print(f"[usage] {llm.stats}", flush=True)
+    return g
+
+
+if __name__ == "__main__":
+    crawl()
