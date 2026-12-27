@@ -29,7 +29,7 @@ function day(s) {
 const dates = e => !e.end ? `since ${day(e.start)}` : e.end === e.start ? day(e.start) : `${day(e.start)} – ${day(e.end)}`;
 const people = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)} billion` : n >= 1e6 ? `${+(n / 1e6).toPrecision(2)} million` : n.toLocaleString('en', { maximumSignificantDigits: 2 });
 const pct = v => v >= 10 ? `${Math.round(v)}%` : v >= 0.01 ? `${+v.toPrecision(2)}%` : 'under 0.01%';
-const feel = i => i >= 60 ? 'loss of home or family' : i >= 35 ? 'livelihood or safety badly hit' : i >= 15 ? 'lasting change in work or rights' : i >= 5 ? 'daily life changed' : 'a light touch';
+const feel = i => i >= 60 ? 'loss of home or family' : i >= 25 ? 'livelihood or safety badly hit' : i >= 15 ? 'lasting change in work or rights' : i >= 5 ? 'daily life changed' : 'a light touch';
 
 $('names').innerHTML = [...events].sort((a, b) => b.impact - a.impact).slice(0, 1500).map(e => `<option value="${esc(e.name)}">`).join('');
 
@@ -171,6 +171,14 @@ function draw() {
 }
 
 // ---------- axis and labels ----------
+// Regions with room for their name. On a small screen the widest ones come first.
+const nameY = b => Math.max(T.applyY(b.y0) + 18, Math.min(18, T.applyY(b.y1) - 6));
+const named = () => {
+  const inView = bands.filter(b => T.applyY(b.y1) >= 14 && T.applyY(b.y0) <= H - 50), kept = [];
+  for (const b of [...inView].sort((a, c) => (c.y1 - c.y0) - (a.y1 - a.y0)))
+    if (kept.every(o => Math.abs(nameY(o) - nameY(b)) >= 14)) kept.push(b);
+  return inView.filter(b => kept.includes(b));
+};
 // Time is stretched unevenly, so round years come first, wherever there is room. The gaps between
 // them are then filled with finer years, when a whole regular series fits.
 const COARSE = [5000, 1000, 500, 100, 50], FINE = [100, 50, 20, 10, 5, 2, 1], GAP = 70;
@@ -198,9 +206,8 @@ function axis() {
   gAxis.selectAll('rect').data([0]).join('rect').attr('y', H - 30).attr('width', W).attr('height', 30).attr('fill', '#15171a');
   let lastX = -99;
   gAxis.selectAll('text').data(ticks.filter(t => t[1] - lastX > 60 && (lastX = t[1], true)), t => t[0]).join('text').attr('class', 'tick').attr('x', t => t[1]).attr('y', H - 10).text(t => era(t[0]));
-  gNames.selectAll('text').data(bands).join('text').attr('class', 'bandname').attr('x', 12)
-    .attr('y', b => Math.max(T.applyY(b.y0) + 18, Math.min(18, T.applyY(b.y1) - 6))).text(b => b.name)
-    .attr('display', b => T.applyY(b.y1) < 14 || T.applyY(b.y0) > H - 50 ? 'none' : null)
+  gNames.selectAll('text').data(named()).join('text').attr('class', 'bandname').attr('x', 12)
+    .attr('y', nameY).text(b => b.name)
     .style('paint-order', 'stroke').attr('stroke', '#15171a').attr('stroke-width', 4);
 }
 
@@ -210,7 +217,7 @@ function labels() {
   const size = 13 / k, pad = 5 / k, taken = [];
   const focus = focused();
   // Region names sit over the left edge: keep event names clear of them.
-  for (const b of bands) { const y0 = T.invertY(Math.max(T.applyY(b.y0) + 18, 18)); taken.push([T.invertX(6), y0 - size, T.invertX(20 + b.name.length * 7.4), y0 + pad]); }
+  for (const b of named()) { const y0 = T.invertY(Math.max(T.applyY(b.y0) + 18, 18)); taken.push([T.invertX(6), y0 - size, T.invertX(20 + b.name.length * 7.4), y0 + pad]); }
   const order = shown.filter(e => lit.has(e) || e.r * k >= 6).sort((a, b) => (b === focus) - (a === focus) || lit.has(b) - lit.has(a) || b.r - a.r);
   const solid = focus ? order.filter(e => lit.has(e)) : order;
   const show = [], icons = [], leads = [];
