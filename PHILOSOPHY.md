@@ -7,7 +7,7 @@ Understand all of history from one picture. It is the counterpart of the music e
 ## The ideas it starts from
 
 - **Events, not countries.** The first idea was one node per country. Events work better, because what matters is what happened to people, and most of it crosses borders.
-- **"Event" is meant broadly.** Wars and treaties, but also epidemics, famines, inventions, laws, elections, religions, migrations and economic shocks. The birth of capitalism or liberalism counts too, and so does a book that shaped a regime, or a slow change such as the fading of community life described in *Bowling Alone*.
+- **"Event" is meant broadly.** Wars and treaties, but also epidemics, famines, inventions, laws, elections, religions, migrations and economic shocks. The birth of capitalism or liberalism counts too, and so does a book that shaped a regime, or a slow change in how people live, as long as most specialists agree that it happened.
 - **What counts is how many people were affected, and how much.** An event earns its place by the number of people it touched times how hard it hit each of them, not by how famous it is.
 - **Links are causes.** The equivalent of "this genre influenced that one" is "this event led to that one".
 - **The graph completes itself.** Start from a list, ask every event for its parents and children, add the new ones, and repeat until nothing new needs adding.

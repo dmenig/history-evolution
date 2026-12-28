@@ -71,9 +71,12 @@ _NOT_NOW = re.compile(
 )
 
 
+WINDOWS = ("seven_day", "five_hour")
+
+
 def used_so_far() -> float | None:
     """The part already used of the subscription limit closest to full, of the week's and the
-    five-hour one. None when no account answers."""
+    five-hour one. None when no account answers, or when it does not say how much is used."""
     cmd = [_binary(), "-p", "--model", MODEL, "--tools", "", "--setting-sources", ""]
     cmd += ["--strict-mcp-config", "--no-session-persistence", "--verbose"]
     cmd += ["--output-format", "stream-json", "Say ok"]
@@ -83,17 +86,23 @@ def used_so_far() -> float | None:
         )
     except subprocess.TimeoutExpired:
         return None
-    used, answered = 0.0, False
+    used, answered = None, False
     for line in done.stdout.splitlines():
-        if '"rate_limit_info"' in line:
-            info = json.loads(line)["rate_limit_info"]
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        info = event.get("rate_limit_info")
+        if isinstance(info, dict):
+            windows = info.get("unifiedWindows") or {}
+            parts = [(windows.get(name) or {}).get("utilization") for name in WINDOWS]
             if info.get("isUsingOverage"):
-                used = 1.0  # past the subscription, answers cost real money
-            windows = info.get("unifiedWindows", {})
-            for name in ("seven_day", "five_hour"):
-                used = max(used, windows.get(name, {}).get("utilization") or 0.0)
-        elif '"type":"result"' in line:
-            answered = not json.loads(line).get("is_error")
+                parts.append(1.0)  # past the subscription, answers cost real money
+            used = max((p for p in [used, *parts] if p is not None), default=None)
+        elif event.get("type") == "result":
+            answered = not event.get("is_error")
     return used if answered else None
 
 
@@ -105,7 +114,7 @@ def _stay_within_limit() -> None:
             used = used_so_far()
             if used is not None and used < STOP_AT:
                 break
-            state = "no account answers" if used is None else f"{used:.0%} of the limit used"
+            state = "no account says how much is left" if used is None else f"{used:.0%} of the limit used"
             if not WAIT:
                 raise LimitReached(f"Stopped: {state}. Run again later.")
             print(f"  [waiting] {state}, for a reset or another account", flush=True)

@@ -1,5 +1,6 @@
 import json
 import re
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -397,3 +398,24 @@ def test_a_change_specialists_dispute_stays_out(graph, monkeypatch):
     g.check_agreed(["shift", "thesis"])
     assert [g.events[t]["status"] for t in ("shift", "thesis")] == ["in", "disputed"]
     assert "thesis" not in g.importance()
+
+
+def test_the_limit_is_read_only_from_what_the_account_says(monkeypatch):
+    def reads(*events):
+        out = "\n".join(e if isinstance(e, str) else json.dumps(e) for e in events)
+        monkeypatch.setattr(llm.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout=out))
+        return llm.used_so_far()
+
+    def limit(week, hours, paid=False):
+        windows = {"seven_day": {"utilization": week}, "five_hour": {"utilization": hours}}
+        info = {"isUsingOverage": paid, "unifiedWindows": windows}
+        return {"type": "rate_limit_event", "rate_limit_info": info}
+
+    done = {"type": "result", "is_error": False}
+    odd = {"type": "assistant", "message": {"rate_limit_info": None}}
+    assert reads(limit(0.19, 0.11), done) == 0.19
+    assert reads(odd, "not json", limit(0.1, 0.3), done) == 0.3
+    assert reads(limit(0.1, 0.1, paid=True), done) == 1.0
+    # Nothing said about the limit, or no answer: it cannot tell that there is room.
+    assert reads(odd, done) is None
+    assert reads(limit(0.1, 0.1), {"type": "result", "is_error": True}) is None
