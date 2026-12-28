@@ -299,6 +299,23 @@ When unsure, answer "two".
 
 {items}"""
 
+AGREED_SCHEMA = rows(n=INT, verdict={"enum": ["settled", "mostly", "disputed", "one school"]}, why=STR)
+AGREED = """Each entry is a change that is said to have happened to a society. A well-known book is no proof that it did.
+Judge what the specialists of the subject, taken together, hold today about whether it happened, as described and
+where described:
+
+- "settled": textbooks, statistics or reviews of the research treat it as a fact.
+- "mostly": most specialists accept that it happened, and argue about its size, dates or causes.
+- "disputed": a serious part of the specialists hold that it did not happen, or that the evidence does not show it.
+- "one school": it is the thesis or the vocabulary of one author or one current of thought, which others neither
+  confirmed nor use; or it is too vague to be shown true or false.
+
+Judge the change itself, not whether its causes or consequences are agreed on. Fame is not agreement. When you
+hesitate between two verdicts, take the lower one.
+why: at most 120 characters, naming the kind of evidence or the objection.
+
+{items}"""
+
 MATCH_SCHEMA = rows(n=INT, choice=INT)
 MATCH = """Each numbered event has no Wikipedia article under that exact name. Pick the candidate article that is
 about the very same event, by its number. Answer 0 when none is: a related topic, a broader period, a person

@@ -369,3 +369,12 @@ def test_questions_that_look_for_events_never_name_one():
     named = "bowling|community life|capitalis|liberalis|feudal|serfdom|urbani|birth rates|trump|populis|mein kampf"
     for question in asked:
         assert not re.search(named, question, re.I), question[:80]
+
+
+def test_a_change_specialists_dispute_stays_out(graph, monkeypatch):
+    g = graph([event("shift", 1950.0, 1), event("thesis", 1960.0, 1)])
+    verdicts = [{"n": 1, "verdict": "mostly", "why": "surveys"}, {"n": 2, "verdict": "disputed", "why": "no trend"}]
+    monkeypatch.setattr(crawl, "ask", lambda prompt, schema: {"items": verdicts})
+    g.check_agreed(["shift", "thesis"])
+    assert [g.events[t]["status"] for t in ("shift", "thesis")] == ["in", "disputed"]
+    assert "thesis" not in g.importance()

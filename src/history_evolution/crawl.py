@@ -42,6 +42,9 @@ ARRIVALS = {
 }  # fmt: skip
 TIDY_WINDOW, TIDY_OVERLAP, TIDY_BIGGEST = 100, 40, 400
 TWINS_BATCH = 15
+# Kinds that are a claim about society rather than something on record.
+CLAIMED = {"slow change in how people live", "economic change"}
+AGREED_BATCH = 15
 # Which scoring rule the saved scores follow. When the rule changes, everything is scored again.
 SCALE = hashlib.sha256(prompts.SCORE.encode()).hexdigest()[:12]
 
@@ -214,7 +217,28 @@ class Graph:
                 }
                 if inside:
                     fresh.append(title)
-        self.score(fresh)
+        self.check_agreed([t for t in fresh if self.events[t]["kind"] in CLAIMED])
+        self.score([t for t in fresh if self.events[t]["status"] == "in"])
+
+    def check_agreed(self, titles: list[str]) -> None:
+        """Take out the changes that specialists do not agree happened.
+
+        A war or a law is on record. A slow change is somebody's reading of the evidence, and a famous
+        book is not enough. What a change caused may still be debated: that goes in the weight.
+        """
+
+        def judge(batch: list[str]) -> list[tuple[str, dict]]:
+            text = "\n".join(
+                f"{i}. {e['label']} ({e['start']}, {e['region']}): {e['description']}"
+                for i, e in enumerate((self.events[t] for t in batch), 1)
+            )
+            return _by_number(ask(prompts.AGREED.format(items=text), prompts.AGREED_SCHEMA), batch)
+
+        for _, got in ask_all(_chunks(titles, AGREED_BATCH), judge, "agreed on"):
+            for title, r in got:
+                self.events[title]["agreed"] = {"verdict": r["verdict"], "why": r["why"]}
+                if r["verdict"] not in ("settled", "mostly"):
+                    self.events[title]["status"] = "disputed"
 
     def score(self, titles: list[str], runs: int = SCORE_RUNS) -> None:
         """Median of `runs` independent estimates."""

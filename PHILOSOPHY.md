@@ -36,6 +36,8 @@ Capitalism has no birthday and nobody declared the decline of community life, bu
 
 The question never names an answer. An early version gave the decline of community life as an example of a slow change, and it duly came back as a discovery. Asked again without the example, the model did not name it. An example in the question only finds what we already thought of. What to ask instead is which well-known books argue that a society changed, field by field, and what change each is about.
 
+A book is a lead and no proof. A slow change gets in only if most of the people who study it accept that it happened, whoever described it first. The thesis of one author, or a trend that serious researchers find no evidence for, stays out, however famous. By that rule the decline of American community life is out, because several researchers found that it changed form more than it declined. A book that set something off is different: it counts for what it caused, right or wrong.
+
 By itself a book touches few lives. It earns its place through what it inspired, which again comes from the links.
 
 ### Influence across borders counts, and so does doubt about it
