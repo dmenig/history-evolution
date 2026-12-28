@@ -419,3 +419,37 @@ def test_the_limit_is_read_only_from_what_the_account_says(monkeypatch):
     # Nothing said about the limit, or no answer: it cannot tell that there is room.
     assert reads(odd, done) is None
     assert reads(limit(0.1, 0.1), {"type": "result", "is_error": True}) is None
+
+
+def test_a_broad_idea_leaves_out_the_people_its_consequences_count(graph, monkeypatch):
+    turn = event("turn", 1980.0, 4.0) | {"kind": "religion or idea", "people": 4_000_000_000, "intensity": 8}
+    serfs = event("serfs", 1980.0, 1.0) | {"kind": "social or economic system", "people": 9_000_000, "intensity": 20}
+    war = event("war", 1985.0, 5.0) | {"kind": "war"}
+    g = graph([turn, serfs, war, event("sale", 1990.0, 1.0) | {"kind": "law or reform"}])
+    assert finalize.broad(g, set(g.events)) == {"turn", "serfs"}
+    asked = []
+
+    def ask(prompt, schema):
+        asked.append(prompt)
+        return {"items": [{"n": 1, "people": 9_000_000, "intensity": 90}, {"n": 2, "people": 1e8, "intensity": 6}]}
+
+    monkeypatch.setattr(crawl, "ask", ask)
+    finalize.trim_broad(g, set(g.events), [{"parent": "turn", "child": "sale", "weight": 0.8}])
+    assert "It led to: sale" in asked[0]
+    assert g.events["turn"]["people"] == 100_000_000 and g.events["turn"]["impact"] < 0.2
+    # It only ever takes away, and leaves the other kinds alone.
+    assert g.events["serfs"]["impact"] <= 1.0 and g.events["war"]["impact"] == 5.0
+
+
+def test_one_change_under_two_names_becomes_one(graph, monkeypatch):
+    links = [{"parent": "wave", "child": "sale", "strength": "mid", "why": "", "said_by": "child"}]
+    g = graph([event("turn", 1979.0, 4), event("wave", 1978.0, 5), event("sale", 1990.0, 1)], links)
+
+    def ask(prompt, schema):
+        if schema is prompts.TIDY_SCHEMA:  # in order of time: wave, turn
+            return {"items": [{"n": 1, "verdict": "same", "of": 2}]}
+        return {"items": [{"n": 1, "verdict": "B"}]}
+
+    monkeypatch.setattr(crawl, "ask", ask)
+    g.merge_broad(["turn", "wave"])
+    assert g.events["wave"]["status"] == "same" and g.links[0]["parent"] == "turn"

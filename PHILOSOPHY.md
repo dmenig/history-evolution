@@ -29,6 +29,8 @@ The people affected by an event are those whose life the event itself changed, h
 
 What came through another event is never included. The people caught in a war belong to the war, and none of them to the treaty or the shot that led to it. The transistor does not get the credit for every phone either: people met it inside the phone. The model scoring an event is told to leave its consequences out, because it would weigh them differently each time. If an event matters through what it led to, that is worked out from the links and their weights, by one rule that is the same for all: it is credited with a part of each later event, as large as what that event owes to it.
 
+Broad ideas and systems need one more look. Asked about a turn in economic policy, the model counts everyone alive in the countries that took it, when most of them were reached by a sale, a law or a cut that is on the page too. So each broad idea, system or economic change is shown the events it led to, and is asked who is left. A system that ruled daily life by itself, like serfdom, keeps its size. The same change under two names is merged first.
+
 The page shows both. Bubbles are sized by direct effects, and one button switches to direct effects plus consequences, where the assassination of Franz Ferdinand turns from a speck into one of the largest events there are.
 
 ### Ideas and slow changes count from when they took hold

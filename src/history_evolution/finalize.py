@@ -25,7 +25,7 @@ from .config import (
     REGIONS,
     TARGET_EVENTS,
 )
-from .crawl import Graph, _by_number, _chunks, precision
+from .crawl import BROAD, Graph, _by_number, _chunks, precision
 from .llm import ask, ask_all
 from .places import REGION_OF, touched_countries
 
@@ -40,6 +40,7 @@ ROUGH = {"minor": 0.1, "mid": 0.3, "major": 0.65}
 ERA = 0.05  # the events of the same time: this share of them all, on each side
 SPARE = 1.35  # candidates per event on the page
 NEARBY = 120
+BROAD_CUTOFF = 0.1  # percent of humanity: a broad event above this is compared with what it led to
 
 
 def connect(g: Graph, jobs: list[tuple[str, tuple[str, ...]]]) -> None:
@@ -286,6 +287,22 @@ def candidates(g: Graph, target: int) -> set[str]:
     return set(ranking(g, set(value), value, target)[: round(target * SPARE)])
 
 
+def trim_broad(g: Graph, titles: set[str], links: list[dict]) -> None:
+    """Take out of the broad events the people counted in what they led to."""
+    led_to = defaultdict(list)
+    for k in sorted(links, key=lambda k: (-k["weight"], k["child"])):
+        if g.events[k["child"]]["status"] == "in":
+            led_to[k["parent"]].append(k["child"])
+    g.trim(sorted(broad(g, titles)), led_to)
+
+
+def broad(g: Graph, titles: set[str]) -> set[str]:
+    return {
+        t for t in titles
+        if g.events[t]["kind"] in BROAD and g.events[t]["impact"] >= BROAD_CUTOFF
+    }  # fmt: skip
+
+
 def finalize(target: int = TARGET_EVENTS) -> dict:
     g = Graph()
     g.score(g.unscored())
@@ -298,6 +315,16 @@ def finalize(target: int = TARGET_EVENTS) -> dict:
     claims = {pair: m for pair, m in merge_links(g).items() if known.issuperset(pair)}
     checked = check_links(g, claims)
     links = weigh(g, checked)
+
+    g.merge_broad(sorted(broad(g, known)))
+    known = {t for t in known if g.events[t]["status"] == "in"}
+    now = {p: m for p, m in merge_links(g).items() if known.issuperset(p)}
+    checked = [k for k in checked if (k["parent"], k["child"]) in now]
+    fresh = {p: m for p, m in now.items() if p not in claims}
+    checked += check_links(g, fresh)
+    claims |= fresh
+    links = weigh(g, checked)
+    trim_broad(g, known, links)
 
     # The biggest events get their figures and their causes looked up. That changes which are the
     # biggest, so this goes on until nobody new comes in.
@@ -320,6 +347,7 @@ def finalize(target: int = TARGET_EVENTS) -> dict:
         checked += check_links(g, fresh)
         claims |= fresh
         links = weigh(g, checked)
+        trim_broad(g, set(new), links)
     kept = ranked[:target]
     print(f"  {len(ranked)} big enough, {len(kept)} kept, the last is {kept[-1]}")
     return publish(g, kept, links, value)

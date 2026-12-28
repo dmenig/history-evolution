@@ -166,6 +166,35 @@ Made-up cases, to keep the scale fixed. Place each event among them:
 
 {items}"""
 
+TRIM_SCHEMA = SCORE_SCHEMA
+TRIM = """Each entry is a system, an idea or an economic change on a chart of history. The first estimate of how many people
+it directly affected, and how hard (0 to 100), tends to count everyone who was alive under it. The chart holds
+other events that it led to, and the people these reached are counted there. Estimate what is left for the entry:
+
+people = those whose own work, income, rights, duties or daily life the entry itself changed in a way they could
+have noticed, and that none of the listed events accounts for. Living in a country or at a time where it was in
+force is not enough.
+intensity = the average change for these people, 0 to 100, on the scale of the first estimate, compared with the
+life they would have had without it.
+
+- It set by itself how people lived or worked, every day (who owned their land, whom they owed labour, what they were
+  allowed to do): they all count. Keep the first estimate, unless a listed event is the same change.
+- It is a name for many policies, laws or decisions, or for a direction that many countries took: count only those
+  whom such decisions reached (they lost or got a job, a benefit, a price, a service), without those the listed
+  events count.
+- It is growth, trade or a shift from one kind of work to another: count those whose work or income it changed.
+- It is a way of thinking: count those who lived by it, were taught it or were treated according to it.
+
+Never give more people than the first estimate, nor a higher product of people and intensity.
+
+Made-up cases:
+- "Turn to thrift" in forty countries, first estimate 3,000,000,000 people at 8; the chart holds the pension cuts,
+  the rail sales and the tax reform it led to: people 400,000,000, intensity 6
+- A lord's right to the labour of the villagers on the land, first estimate 60,000,000 at 15; the chart holds a
+  revolt against it: people 60,000,000, intensity 15
+
+{items}"""
+
 FACTS_SCHEMA = obj(facts=STR, url=STR)
 TOLL = """the dead; the displaced, jailed or ruined; the people who lived where it struck."""
 REACH = """the population of the country or lands where it changed how people lived, were ruled or could work,

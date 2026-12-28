@@ -45,6 +45,9 @@ TWINS_BATCH = 15
 # Kinds that are a claim about society rather than something on record.
 CLAIMED = {"slow change in how people live", "economic change"}
 AGREED_BATCH = 15
+# Kinds that are often a name for many events, which the chart holds too.
+BROAD = {"social or economic system", "economic change", "religion or idea"}
+TRIM_BATCH = 6
 # Which scoring rule the saved scores follow. When the rule changes, everything is scored again.
 SCALE = hashlib.sha256(prompts.SCORE.encode()).hexdigest()[:12]
 
@@ -366,11 +369,67 @@ class Graph:
             self.events[t]["settled"] = True
         out = [self.events[t]["status"] for t in fresh]
         print(f"  {out.count('same')} merged, {out.count('subject')} general subjects out", flush=True)
+        self.follow_merges()
+
+    def follow_merges(self) -> None:
+        """Give the links of a merged event to the one that stands for it."""
         for link in self.links:
             for side in ("parent", "child"):
                 while link[side] in self.names.same:
                     link[side] = self.names.same[link[side]]
         self.links = [link for link in self.links if link["parent"] != link["child"]]
+
+    def merge_broad(self, titles: list[str]) -> None:
+        """Merge systems, ideas and economic changes that are one change under several names.
+
+        `tidy` compares events of one kind or of the same years. The same turn in policy can be there
+        once as an idea and once as an economic change, too far apart for it to see both.
+        """
+        order = sorted(titles, key=lambda t: (self.events[t]["t0"], t))
+        starts = range(0, max(1, len(order) - TIDY_OVERLAP), TIDY_WINDOW - TIDY_OVERLAP)
+
+        def judge(batch: list[str]) -> list[tuple[str, dict]]:
+            text = "\n".join(
+                f"{i}. {t} ({self.events[t]['start']}): {self.events[t]['description']}"
+                for i, t in enumerate(batch, 1)
+            )
+            return _by_number(ask(prompts.TIDY.format(items=text), prompts.TIDY_SCHEMA), batch)
+
+        twins: dict[frozenset, tuple[str, str]] = {}
+        for batch, got in ask_all([order[i : i + TIDY_WINDOW] for i in starts], judge, "overlaps"):
+            for title, r in got:
+                if r["verdict"] == "same" and 1 <= r["of"] <= len(batch):
+                    keep = batch[r["of"] - 1]
+                    if keep != title:
+                        twins.setdefault(frozenset((title, keep)), (title, keep))
+        self.merge(list(twins.values()))
+        self.follow_merges()
+
+    def trim(self, titles: list[str], led_to: dict[str, list[str]]) -> None:
+        """Count for a broad event only the people that the events it led to do not count.
+
+        `led_to` holds, for each, the events on the chart that came of it, the strongest first.
+        """
+        batches = _chunks(sorted(titles, key=lambda t: (self.events[t]["t0"], t)), TRIM_BATCH)
+
+        def estimate(batch: list[str]) -> list[tuple[str, dict]]:
+            text = "\n".join(
+                f"{i}. {t} ({e['start']} to {e['end'] or 'later'}, {e['region']}): {e['description']}\n"
+                f"   First estimate: {e['people']:,} people, intensity {e['intensity']}\n"
+                f"   It led to: {'; '.join(led_to.get(t, [])[:30]) or 'nothing on the chart'}"
+                for i, t in enumerate(batch, 1)
+                for e in [self.events[t]]
+            )
+            return _by_number(ask(prompts.TRIM.format(items=text), prompts.TRIM_SCHEMA), batch)
+
+        for _, got in ask_all(batches, estimate, "trim"):
+            for title, r in got:
+                e = self.events[title]
+                people = min(max(r["people"], 0), e["people"])
+                intensity = min(max(r["intensity"], 0), 100)
+                share = 100 * people / lived_during(*window(e)) * intensity / 100
+                if share < e["impact"]:
+                    e |= {"people": round(people), "intensity": round(intensity, 1), "impact": share}
 
     def merge(self, twins: list[tuple[str, str]]) -> None:
         """Look at each supposed pair by itself: is it one event, and which article stands for it?
