@@ -470,3 +470,19 @@ def test_a_new_build_changes_the_addresses_of_the_scripts(tmp_path):
     (tmp_path / "details/0.js").write_text("two")
     finalize.stamp(tmp_path)
     assert page.read_text() != first and page.read_text().count("?v=") == 2
+
+
+def test_ideas_of_every_side_are_looked_up_by_one_rule(graph, monkeypatch):
+    kinds = {"left": "religion or idea", "right": "social or economic system", "plague": "epidemic", "law": "law or reform"}
+    g = graph([event(t, 1900.0, 1.0) | {"kind": k} for t, k in kinds.items()])
+    asked = {}
+
+    def ask(prompt, schema, web=False):
+        asked[next(t for t in kinds if f"\n\n{t} (" in prompt)] = prompt
+        return {"facts": "", "url": ""}
+
+    monkeypatch.setattr(crawl, "ask", ask)
+    g.look_up(list(kinds))
+    # The dead of a regime or a war are not laid at the door of an idea, whichever it is.
+    assert [t for t in kinds if prompts.FOLLOWED in asked[t]] == ["left", "right"]
+    assert not re.search("communis|capitalis|marx|liberal", prompts.FOLLOWED, re.I)

@@ -308,6 +308,8 @@ class Graph:
             e = self.events[title]
             item = f"{title} ({e['start']} to {e['end'] or 'later'}, {e['region']}): "
             wanted = prompts.TOLL if e["kind"] in TOLL_KINDS else prompts.REACH
+            if e["kind"] in BROAD:
+                wanted = prompts.FOLLOWED
             prompt = prompts.FACTS.format(item=item + e["description"], wanted=wanted)
             return ask(prompt, prompts.FACTS_SCHEMA, web=True)
 

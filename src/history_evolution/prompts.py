@@ -200,6 +200,12 @@ TOLL = """the dead; the displaced, jailed or ruined; the people who lived where 
 REACH = """the population of the country or lands where it changed how people lived, were ruled or could work,
   then; how many of them it applied to, or how many used it, for as long as it lasted (up to a century for an
   invention, a law or an idea). Those who fought, marched or voted come second."""
+FOLLOWED = """how many people lived by it, were taught it, belonged to it, or worked or were ruled under it, and
+  what it changed in how they lived.
+  Leave out the dead of the wars, famines, persecutions and regimes that are blamed on it, and the lives or the
+  wealth that it is credited with: these are other events, with figures of their own. The same rule holds for
+  every idea, religion and system, whoever defends or attacks it. Only when the entry is one policy or system
+  in one country do the people it killed or ruined by itself belong here, with the range of the estimates."""
 FACTS = """Find the figures that show how many people this event directly touched, and how hard:
 
 {item}

@@ -31,6 +31,8 @@ What came through another event is never included. The people caught in a war be
 
 Broad ideas and systems need one more look. Asked about a turn in economic policy, the model counts everyone alive in the countries that took it, when most of them were reached by a sale, a law or a cut that is on the page too. So each broad idea, system or economic change is shown the events it led to, and is asked who is left. A system that ruled daily life by itself, like serfdom, keeps its size. The same change under two names is merged first.
 
+The figures quoted for an idea or a system follow the same rule, whoever defends or attacks it. An early build gave communism the disputed death toll of the regimes that ruled in its name, and capitalism a count of wage workers. Now each is described by how people lived under it. The dead are counted in the famine, the war, the purge or the slave trade that killed them, and the links show where these came from.
+
 The page shows both. Bubbles are sized by direct effects, and one button switches to direct effects plus consequences, where the assassination of Franz Ferdinand turns from a speck into one of the largest events there are.
 
 ### Ideas and slow changes count from when they took hold
