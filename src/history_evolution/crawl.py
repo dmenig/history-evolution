@@ -237,8 +237,23 @@ class Graph:
         for _, got in ask_all(_chunks(titles, AGREED_BATCH), judge, "agreed on"):
             for title, r in got:
                 self.events[title]["agreed"] = {"verdict": r["verdict"], "why": r["why"]}
-                if r["verdict"] not in ("settled", "mostly"):
-                    self.events[title]["status"] = "disputed"
+
+        def search(title: str) -> dict:
+            e = self.events[title]
+            item = f"{e['label']} ({e['start']}, {e['region']}): {e['description']}"
+            return ask(prompts.AGREED_ONLINE.format(item=item), prompts.AGREED_ONLINE_SCHEMA, web=True)
+
+        # From memory the model may take a loud critic for a real dispute, so it reads before it drops one.
+        def doubted() -> list[str]:
+            return [t for t in titles if not self._is_agreed(t)]
+
+        for title, r in ask_all(doubted(), search, "agreed on, online"):
+            self.events[title]["agreed"] = r
+        for title in doubted():
+            self.events[title]["status"] = "disputed"
+
+    def _is_agreed(self, title: str) -> bool:
+        return self.events[title].get("agreed", {}).get("verdict", "settled") in ("settled", "mostly")
 
     def score(self, titles: list[str], runs: int = SCORE_RUNS) -> None:
         """Median of `runs` independent estimates."""

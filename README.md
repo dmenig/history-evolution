@@ -26,7 +26,7 @@ uv run pytest
 
 Both steps call Claude through the `claude` command and count towards your subscription. Answers are saved in `data/cache`, so a stopped run picks up where it left off, and rerunning costs nothing unless a question changed.
 
-The first version, 1890–1950 with 150 events, is the tag `v1`. A full rebuild takes several hours and about 20,000 calls. `HISTORY_STOP_AT=0.8` stops it once 80% of your weekly limit is used.
+The first version, 1890–1950 with 150 events, is the tag `v1`. A full rebuild takes several hours and about 20,000 calls. `HISTORY_STOP_AT=0.8` stops it once 80% of your weekly limit is used. With `HISTORY_WAIT=1` it waits there, and goes on by itself when the limit resets or when you log in with another account.
 
 The number of events and the cutoff are in `src/history_evolution/config.py`. The reference events that fix the scoring scale are in `prompts.py`.
 

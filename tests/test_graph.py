@@ -1,3 +1,4 @@
+import json
 import re
 
 import numpy as np
@@ -369,12 +370,30 @@ def test_questions_that_look_for_events_never_name_one():
     named = "bowling|community life|capitalis|liberalis|feudal|serfdom|urbani|birth rates|trump|populis|mein kampf"
     for question in asked:
         assert not re.search(named, question, re.I), question[:80]
+    # Nor do the questions that size or sort them give away the size of a real one.
+    assert not re.search(named + "|world war|black death|influenza|holocaust|qin|titanic", prompts.SCORE, re.I)
+
+
+def test_a_run_waits_for_an_account_instead_of_leaving_holes(monkeypatch, tmp_path):
+    said = [{"is_error": True, "result": "You've hit your weekly limit"}, {"structured_output": {"ok": 1}}]
+    monkeypatch.setattr(llm, "CACHE", tmp_path)
+    monkeypatch.setattr(llm, "WAIT", True)
+    monkeypatch.setattr(llm, "_checked", {"at": 0.0})
+    monkeypatch.setattr(llm, "_binary", lambda: "claude")
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    use = [0.5, None, 0.99, 0.02]  # then: logged out, still full, another account
+    monkeypatch.setattr(llm, "used_so_far", lambda: use.pop(0))
+    reply = lambda *a, **k: type("Done", (), {"stdout": json.dumps(said.pop(0))})
+    monkeypatch.setattr(llm.subprocess, "run", reply)
+    assert llm.ask("question", {}) == {"ok": 1}
+    assert not use
 
 
 def test_a_change_specialists_dispute_stays_out(graph, monkeypatch):
     g = graph([event("shift", 1950.0, 1), event("thesis", 1960.0, 1)])
     verdicts = [{"n": 1, "verdict": "mostly", "why": "surveys"}, {"n": 2, "verdict": "disputed", "why": "no trend"}]
-    monkeypatch.setattr(crawl, "ask", lambda prompt, schema: {"items": verdicts})
+    online = {"verdict": "disputed", "why": "no trend", "url": ""}
+    monkeypatch.setattr(crawl, "ask", lambda prompt, schema, web=False: online if web else {"items": verdicts})
     g.check_agreed(["shift", "thesis"])
     assert [g.events[t]["status"] for t in ("shift", "thesis")] == ["in", "disputed"]
     assert "thesis" not in g.importance()

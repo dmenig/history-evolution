@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -36,7 +37,7 @@ SYSTEM = (
 # of it, a run stops. Run it again later and it goes on from the saved answers.
 STOP_AT = float(os.environ.get("HISTORY_STOP_AT", "0.8"))
 CHECK_EVERY = 180
-_checked = {"at": 0.0, "used": 0.0}
+_checked = {"at": 0.0}
 stats = {"calls": 0, "cached": 0, "failed": 0, "list_price_usd": 0.0}
 _lock = threading.Lock()
 
@@ -58,32 +59,59 @@ class LimitReached(SystemExit):
     pass
 
 
-def weekly_use() -> float:
-    """The part of the week's subscription limit already used, from 0 to 1."""
+# With HISTORY_WAIT=1 a run does not stop at the limit. It waits until the limit resets or until you
+# log in with another account (`claude`, then /login), and goes on by itself.
+WAIT = os.environ.get("HISTORY_WAIT") == "1"
+WAIT_EVERY = 60
+_gate = threading.Lock()
+# Answers that say nothing about the question: the account is out of use, or being switched.
+_NOT_NOW = re.compile(
+    r"limit|log ?in|logged out|authenticat|unauthori[sz]ed|oauth|credential|token.*expired|\b(401|403|429|529)\b|overloaded",
+    re.I,
+)
+
+
+def used_so_far() -> float | None:
+    """The part already used of the subscription limit closest to full, of the week's and the
+    five-hour one. None when no account answers."""
     cmd = [_binary(), "-p", "--model", MODEL, "--tools", "", "--setting-sources", ""]
     cmd += ["--strict-mcp-config", "--no-session-persistence", "--verbose"]
     cmd += ["--output-format", "stream-json", "Say ok"]
-    done = subprocess.run(
-        cmd, capture_output=True, text=True, timeout=120, cwd=tempfile.gettempdir()
-    )
-    used = 0.0
+    try:
+        done = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=120, cwd=tempfile.gettempdir()
+        )
+    except subprocess.TimeoutExpired:
+        return None
+    used, answered = 0.0, False
     for line in done.stdout.splitlines():
         if '"rate_limit_info"' in line:
-            windows = json.loads(line)["rate_limit_info"].get("unifiedWindows", {})
-            used = max(used, windows.get("seven_day", {}).get("utilization") or 0.0)
-    return used
+            info = json.loads(line)["rate_limit_info"]
+            if info.get("isUsingOverage"):
+                used = 1.0  # past the subscription, answers cost real money
+            windows = info.get("unifiedWindows", {})
+            for name in ("seven_day", "five_hour"):
+                used = max(used, windows.get(name, {}).get("utilization") or 0.0)
+        elif '"type":"result"' in line:
+            answered = not json.loads(line).get("is_error")
+    return used if answered else None
 
 
 def _stay_within_limit() -> None:
-    with _lock:
-        due = time.time() - _checked["at"] > CHECK_EVERY
-        if due:
-            _checked["at"] = time.time()
-    if due:
-        _checked["used"] = weekly_use()
-        print(f"  (week's limit: {_checked['used']:.0%} used)", flush=True)
-    if _checked["used"] >= STOP_AT:
-        raise LimitReached(f"Stopped at {_checked['used']:.0%} of the week's limit. Run again later.")
+    with _gate:  # one worker looks, the others wait here with it
+        if time.time() - _checked["at"] <= CHECK_EVERY:
+            return
+        while True:
+            used = used_so_far()
+            if used is not None and used < STOP_AT:
+                break
+            state = "no account answers" if used is None else f"{used:.0%} of the limit used"
+            if not WAIT:
+                raise LimitReached(f"Stopped: {state}. Run again later.")
+            print(f"  [waiting] {state}, for a reset or another account", flush=True)
+            time.sleep(WAIT_EVERY)
+        _checked["at"] = time.time()
+        print(f"  (limit: {used:.0%} used)", flush=True)
 
 
 def ask(
@@ -107,15 +135,15 @@ def ask(
         with _lock:
             stats["cached"] += 1
         return json.loads(cache.read_text())["answer"]
-    _stay_within_limit()
     cmd = [_binary(), "-p", "--model", model, "--system-prompt", SYSTEM]
     cmd += ["--tools", WEB, "--allowedTools", WEB] if web else ["--tools", ""]
     cmd += ["--strict-mcp-config", "--setting-sources", "", "--no-session-persistence"]
     cmd += ["--output-format", "json", "--json-schema", json.dumps(schema)]
     if effort:
         cmd += ["--effort", effort]
-    error = ""
-    for attempt in range(3):
+    error, attempt = "", 0
+    while attempt < 3:
+        _stay_within_limit()
         try:
             done = subprocess.run(
                 cmd,
@@ -137,9 +165,14 @@ def ask(
                 )
                 return answer
             error = str(reply.get("result"))[:300]
+            if WAIT and reply.get("is_error") and _NOT_NOW.search(error):
+                time.sleep(20)
+                _checked["at"] = 0.0
+                continue
         except (json.JSONDecodeError, subprocess.TimeoutExpired) as exc:
             error = f"{type(exc).__name__}: {str(exc)[:200]}"
-        time.sleep(3 * (attempt + 1))
+        attempt += 1
+        time.sleep(3 * attempt)
     raise RuntimeError(error)
 
 
