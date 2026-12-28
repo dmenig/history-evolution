@@ -47,6 +47,26 @@ def from_ideas() -> list[str]:
     return _by_region(prompts.IDEAS, "ideas")
 
 
+FIELDS = [
+    "sociology", "political science", "economics", "history", "anthropology", "psychology", "demography",
+    "geography and urban studies", "media studies", "philosophy", "public health", "religious studies",
+]  # fmt: skip
+WORKS_SPANS = [(1750, 1899), (1900, 1949), (1950, 1979), (1980, 1999), (2000, 2026)]
+
+
+def from_works() -> list[str]:
+    """The changes that well-known books are about. This finds what people have noticed and argued for,
+    without us having to name any of it."""
+    asks = [(field, start, end) for field in FIELDS for start, end in WORKS_SPANS]
+
+    def listed(q: tuple[str, int, int]) -> list[str]:
+        field, start, end = q
+        prompt = prompts.WORKS.format(field=field, start=start, end=end)
+        return [item["change"] for item in ask(prompt, prompts.WORKS_SCHEMA)["items"]]
+
+    return sorted({n for _, got in ask_all(asks, listed, "works") for n in got})
+
+
 def _by_region(question: str, label: str) -> list[str]:
     asks = [(region, start, end) for region in REGIONS for start, end in spans()]
 
@@ -79,4 +99,6 @@ def seed_names() -> list[str]:
     print(f"  {len(ideas)} ideas, books and systems", flush=True)
     changes = from_changes()
     print(f"  {len(changes)} slow changes", flush=True)
-    return sorted({*vital, *regional, *typed, *ideas, *changes})
+    works = from_works()
+    print(f"  {len(works)} changes that well-known books are about", flush=True)
+    return sorted({*vital, *regional, *typed, *ideas, *changes, *works})

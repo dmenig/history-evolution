@@ -28,9 +28,8 @@ FILTER_SCHEMA = obj(keep=NUMBERS)
 FILTER = f"""Below are numbered Wikipedia article titles. Return the numbers of those that are:
 - a datable event or change (war, epidemic, famine, disaster, invention, law, treaty, revolution,
   movement, mass migration, economic shock, founding of a religion or state), or the birth of an idea, an
-  ideology, a school of thought, a social or economic system (capitalism, liberalism, serfdom), or a book
-  or text that shaped how people lived, thought or were ruled, or a slow change in how people live
-  (urbanisation, falling birth rates, the loss of community life), AND
+  ideology, a school of thought, a social or economic system, or a book
+  or text that shaped how people lived, thought or were ruled, or a slow change in how people live, AND
 - began between {FIRST_YEAR} and {LAST_YEAR}, AND
 - changed the lives of at least about 300,000 people{SMALL_WORLD}, anywhere in the world, by itself or, for
   an idea or a book, through what it inspired.
@@ -53,11 +52,15 @@ one book did it, and the idea or system as well when it is larger than the book.
 each as its English Wikipedia article is titled, with the year it was set out or took hold."""
 CHANGES = """List the slow changes in how people live that set in between {start} and {end} in this region:
 {region}. Up to 12, those that changed the most lives. They have no single date and nobody decided them, so they
-are easily forgotten next to wars and laws: moving to cities, new family forms, falling birth or death rates,
-schooling, new foods or habits, work moving out of the home, people leaving or joining religions, trust and
-community life growing or fading, new ways to spend free time. Fewer is fine, and none if nothing is known.
-Name each as the English Wikipedia article that covers it best is titled (it may be the article of the book
-that described the change), with the year it set in."""
+are easily forgotten next to wars and laws. Go through every side of life in turn: where and with whom people
+live, birth and death, work, money, food, health, learning, belief, free time, and how people deal with each
+other and with those who rule them. Fewer is fine, and none if nothing is known. Name each as the English
+Wikipedia article that covers it best is titled, with the year it set in."""
+WORKS_SCHEMA = rows(work=STR, change=STR)
+WORKS = """List the best known works in {field} published between {start} and {end} whose main claim is that a society
+changed over time, and that are still widely discussed. Look at every part of the world. Up to 25. For each: the
+title of the work, and the change it describes, named as the English Wikipedia article that covers that change best
+(the change itself, never the work or its author)."""
 REGION = """List the events that began between {start} and {end} and directly changed the most lives in
 this region: {region}. Up to 20, biggest first, counting people affected times how hard it hit them.
 Use a broad idea of event: wars, repression, epidemics, famines, disasters, laws and reforms, inventions
@@ -81,16 +84,15 @@ DESCRIBE = """For each numbered Wikipedia article, describe the event it covers.
 - is_event: use a BROAD idea of event: any datable change in people's lives. When the article is about a
   thing that arrived and changed lives (an invention, drug, vaccine, crop, law, policy, public programme,
   system of camps or segregation, colonial rule or occupation, regime, religion, movement, idea, ideology,
-  book, social or economic system such as capitalism, slow change in how people live), the event is its start, its publication or when it took
-  hold: answer true, and describe that. A book known above all for describing a slow change (Bowling Alone: the
-  fading of community life in the United States) stands for that change: describe the change, from when it set
-  in. A book known for what it set off stays the book. False only for a person, a place, an ethnic
+  book, social or economic system, slow change in how people live), the event is its start, its publication or when it took
+  hold: answer true, and describe that. A book known above all for describing a slow change stands for that change: describe the change, from
+  when it set in. A book known for what it set off stays the book. False only for a person, a place, an ethnic
   group, an organisation or party as such, a field of study, a list or
   "History of ..." overview, or a period. A period (the Middle Ages, the Victorian era, the Edo period, the
   Roaring Twenties) is a label for a stretch of time, in which many separate things happened. An article named
-  like a period still counts when it is about one thing that happened: a chain of wars (the Warring States), a
-  crisis, a movement of ideas (the Enlightenment).
-  The rule of a dynasty, an empire or a republic over a people (the Han, the Mughals, the Roman Republic) is a regime
+  like a period still counts when it is about one thing that happened: a chain of wars, a crisis, a movement
+  of ideas.
+  The rule of a dynasty, an empire or a republic over a people is a regime
   they lived under: true, described by how it ruled and what changed for them.
 - label: the event's name for a chart, at most 32 characters, sentence case, clear on its own.
 - start, end: YYYY, YYYY-MM or YYYY-MM-DD, as precise as is firmly known. For an invention, idea or
@@ -199,8 +201,7 @@ children: up to 8 events that it directly caused or made possible. One step forw
 
 Rules
 - Each must have a date and must have changed many lives, by itself or through what it set off. An idea, a
-  book, a religion, the birth of a system (capitalism, serfdom) or a slow change in how people live (moving to
-  cities, losing community life) counts. Never a person, a state, an
+  book, a religion, the birth of a social or economic system or a slow change in how people live counts. Never a person, a state, an
   institution or a vague condition. Never a period either: a stretch of time causes nothing, so name what
   happened during it.
 - Look beyond politics and beyond the country: ideas and the books that carried them, inventions, disease,

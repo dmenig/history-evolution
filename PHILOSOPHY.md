@@ -34,6 +34,8 @@ The page shows both. Bubbles are sized by direct effects, and one button switche
 ### Ideas and slow changes count from when they took hold
 Capitalism has no birthday and nobody declared the decline of community life, but both changed how people live and what happened next. They enter as events that start when most historians say they took shape. A period does not: the Victorian era is a label for a stretch of time and causes nothing, whereas something that happened during it can. The Enlightenment is in because it was a movement of ideas, carried by people and books. The rule of a dynasty or an empire is in too: people lived under it, as they lived under a colonial regime. Asked for "the biggest events", a model never names them, because it thinks of wars, so they are asked for apart: once for ideas, books and systems, and once for slow changes in how people live.
 
+The question never names an answer. An early version gave the decline of community life as an example of a slow change, and it duly came back as a discovery. Asked again without the example, the model did not name it. An example in the question only finds what we already thought of. What to ask instead is which well-known books argue that a society changed, field by field, and what change each is about.
+
 By itself a book touches few lives. It earns its place through what it inspired, which again comes from the links.
 
 ### Influence across borders counts, and so does doubt about it

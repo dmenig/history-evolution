@@ -3,7 +3,7 @@ import re
 import numpy as np
 import pytest
 
-from history_evolution import crawl, finalize, places, prompts
+from history_evolution import crawl, finalize, llm, places, prompts
 from history_evolution.colours import GREY, colours, kinship
 from history_evolution.config import INHERIT, INHERIT_MOST, lived_during, window, world_population
 
@@ -360,3 +360,12 @@ def test_consequences_are_compared_among_events_of_the_same_time(graph):
         e |= {"kind": "law or reform", "intensity": 5}
     value = {t: 100.0 if "old" in t else 0.2 for t in g.events} | {"new 30": 2.0}
     assert "new 30" in finalize.ranking(g, set(value), value, target=60)[:20]
+
+
+def test_questions_that_look_for_events_never_name_one():
+    """An example in the question comes back as an answer, so the graph would only find what we put in."""
+    asked = [llm.SYSTEM, prompts.FILTER, prompts.REGION, prompts.TOPIC, prompts.IDEAS, prompts.CHANGES]
+    asked += [prompts.DESCRIBE, prompts.EXPAND, prompts.WORKS]
+    named = "bowling|community life|capitalis|liberalis|feudal|serfdom|urbani|birth rates|trump|populis|mein kampf"
+    for question in asked:
+        assert not re.search(named, question, re.I), question[:80]

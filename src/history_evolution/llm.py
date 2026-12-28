@@ -27,8 +27,8 @@ SYSTEM = (
     "You are a careful world historian building a causal graph of events. An event is any "
     "datable change that altered many lives: wars, epidemics, famines, inventions, religions, "
     "laws, elections, migrations, economic shocks, movements, and also ideas, books that changed how people "
-    "thought or ruled, and the birth of systems such as capitalism or feudalism, "
-    "and slow changes in how people live, such as moving to cities or leaving religion. Give every part of "
+    "thought or ruled, the birth of social and economic systems, "
+    "and slow changes in how people live. Give every part of "
     "the world the same attention. Say nothing that serious historians would reject. "
     "Answer only through the schema."
 )
