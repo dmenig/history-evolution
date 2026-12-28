@@ -327,9 +327,22 @@ function hover(e, ev) {
 const loading = {};
 const load = src => loading[src] ??= new Promise(ok => { const s = document.createElement('script'); s.src = src; s.onload = s.onerror = ok; document.head.append(s); });
 // What one event needs once opened: its text, the reasons of its links, its map. By the file.
+// The address carries the build, and each entry its event: a page left open while a new build is
+// published would otherwise show the text of whatever event took this place.
+const build = new URL(document.currentScript.src).search;
+const OUTDATED = 'This page has been updated since you opened it. Reload it to read about this event.';
 function details(e, done) {
   const file = Math.floor(e.i / perFile), get = () => window.DETAILS[file]?.[e.i % perFile];
-  if (get()) done(get()); else load(`details/${file}.js`).then(() => get() && done(get()));
+  const give = () => { const d = get(); if (d?.id === e.id) done(d); else if (d) outdated(e); };
+  if (get()) give(); else load(`details/${file}.js${build}`).then(give);
+}
+function outdated(e) {
+  if (over === e) $('card').querySelector('.what').textContent = OUTDATED;
+  if (chosen === e) {
+    const p = document.createElement('p'), b = document.createElement('button');
+    p.textContent = OUTDATED; b.textContent = 'Reload'; b.onclick = () => location.reload();
+    $('panel').append(p, b);
+  }
 }
 const periodOf = year => borderFiles.findLast(y => y <= year);
 function borders(d, done) {

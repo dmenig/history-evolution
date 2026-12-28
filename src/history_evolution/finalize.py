@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 from collections import defaultdict
 from pathlib import Path
 from statistics import median
@@ -404,6 +406,7 @@ def publish(g: Graph, kept: list[str], links: list[dict], value: dict[str, float
         # What one event needs once it is opened or hovered.
         details.append(
             {
+                "id": t,  # so that the page never shows it for another event
                 "kind": e["kind"],
                 "description": e["description"],
                 "source": e.get("source"),
@@ -433,9 +436,18 @@ def publish(g: Graph, kept: list[str], links: list[dict], value: dict[str, float
         old.unlink()
     for n, part in enumerate(_chunks(details, PER_FILE)):
         _write_js(DETAILS / f"{n}.js", f"window.DETAILS[{n}]", part)
+    stamp(OUT.parent)
     n_links = sum(len(n["parents"]) for n in nodes)
     print(f"[finalize] {len(nodes)} events, {n_links} links -> {OUT}\n[usage] {llm.stats}")
     return payload
+
+
+def stamp(site: Path) -> None:
+    """Put the build in the addresses of the scripts, or browsers mix old and new files."""
+    files = [site / "data.js", site / "app.js", *sorted((site / "details").glob("*.js"))]
+    build = hashlib.sha256(b"".join(f.read_bytes() for f in files)).hexdigest()[:10]
+    page = site / "index.html"
+    page.write_text(re.sub(r'src="(data|app)\.js[^"]*"', rf'src="\1.js?v={build}"', page.read_text()))
 
 
 def _write_js(path: Path, name: str, data: object) -> None:

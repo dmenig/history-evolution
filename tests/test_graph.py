@@ -453,3 +453,20 @@ def test_one_change_under_two_names_becomes_one(graph, monkeypatch):
     monkeypatch.setattr(crawl, "ask", ask)
     g.merge_broad(["turn", "wave"])
     assert g.events["wave"]["status"] == "same" and g.links[0]["parent"] == "turn"
+
+
+def test_a_new_build_changes_the_addresses_of_the_scripts(tmp_path):
+    (tmp_path / "details").mkdir()
+    (tmp_path / "details/0.js").write_text("one")
+    (tmp_path / "data.js").write_text("a")
+    (tmp_path / "app.js").write_text("b")
+    page = tmp_path / "index.html"
+    page.write_text('<script src="vendor/d3.min.js"></script><script src="data.js"></script><script src="app.js"></script>')
+    finalize.stamp(tmp_path)
+    first = page.read_text()
+    assert re.search(r'src="data\.js\?v=(\w{10})".*src="app\.js\?v=\1"', first) and 'src="vendor/d3.min.js"' in first
+    finalize.stamp(tmp_path)
+    assert page.read_text() == first
+    (tmp_path / "details/0.js").write_text("two")
+    finalize.stamp(tmp_path)
+    assert page.read_text() != first and page.read_text().count("?v=") == 2
