@@ -460,8 +460,9 @@ def test_a_new_build_changes_the_addresses_of_the_scripts(tmp_path):
     (tmp_path / "details/0.js").write_text("one")
     (tmp_path / "data.js").write_text("a")
     (tmp_path / "app.js").write_text("b")
+    (tmp_path / "find.js").write_text("c")
     page = tmp_path / "index.html"
-    page.write_text('<script src="vendor/d3.min.js"></script><script src="data.js"></script><script src="app.js"></script>')
+    page.write_text('<script src="vendor/d3.min.js"></script><script src="data.js"></script><script src="find.js"></script><script src="app.js"></script>')
     finalize.stamp(tmp_path)
     first = page.read_text()
     assert re.search(r'src="data\.js\?v=(\w{10})".*src="app\.js\?v=\1"', first) and 'src="vendor/d3.min.js"' in first
@@ -469,7 +470,7 @@ def test_a_new_build_changes_the_addresses_of_the_scripts(tmp_path):
     assert page.read_text() == first
     (tmp_path / "details/0.js").write_text("two")
     finalize.stamp(tmp_path)
-    assert page.read_text() != first and page.read_text().count("?v=") == 2
+    assert page.read_text() != first and page.read_text().count("?v=") == 3
 
 
 def test_ideas_of_every_side_are_looked_up_by_one_rule(graph, monkeypatch):
@@ -486,3 +487,9 @@ def test_ideas_of_every_side_are_looked_up_by_one_rule(graph, monkeypatch):
     # The dead of a regime or a war are not laid at the door of an idea, whichever it is.
     assert [t for t in kinds if prompts.FOLLOWED in asked[t]] == ["left", "right"]
     assert not re.search("communis|capitalis|marx|liberal", prompts.FOLLOWED, re.I)
+
+
+def test_a_merged_event_is_found_under_its_other_names(graph):
+    g = graph([event(t, 1900.0) for t in ("war", "civil war", "its last phase", "gone", "elsewhere")])
+    g.names.same = {"its last phase": "civil war", "civil war": "war", "gone": "elsewhere"}
+    assert finalize.other_names(g, {"war"}) == {"war": ["civil war", "its last phase"]}

@@ -379,6 +379,7 @@ def publish(g: Graph, kept: list[str], links: list[dict], value: dict[str, float
 
     states = affected_states([g.events[t] for t in kept])
     countries = touched_countries([g.events[t] for t in kept])
+    others = other_names(g, keep)
     nodes, details = [], []
     for t, sum_ in zip(order, total):
         e, whole = g.events[t], g.whole_of(t)
@@ -398,6 +399,8 @@ def publish(g: Graph, kept: list[str], links: list[dict], value: dict[str, float
             "color": colour[t],
             "parents": [[place[p["id"]], round(p["weight"], 2)] for p in parents[t]],
         }
+        if t in others:
+            node["also"] = others[t]
         if t in main:
             node["main"] = place[main[t]]
         if t in countries:
@@ -442,12 +445,24 @@ def publish(g: Graph, kept: list[str], links: list[dict], value: dict[str, float
     return payload
 
 
+def other_names(g: Graph, kept: set[str]) -> dict[str, list[str]]:
+    """The articles merged into each event of the page, so that a search for them finds it."""
+    others = defaultdict(list)
+    for t in sorted(g.names.same):
+        whole = t
+        while whole in g.names.same:
+            whole = g.names.same[whole]
+        if whole in kept and t in g.events:
+            others[whole].append(t)
+    return others
+
+
 def stamp(site: Path) -> None:
     """Put the build in the addresses of the scripts, or browsers mix old and new files."""
-    files = [site / "data.js", site / "app.js", *sorted((site / "details").glob("*.js"))]
+    files = [site / "data.js", site / "find.js", site / "app.js", *sorted((site / "details").glob("*.js"))]
     build = hashlib.sha256(b"".join(f.read_bytes() for f in files)).hexdigest()[:10]
     page = site / "index.html"
-    page.write_text(re.sub(r'src="(data|app)\.js[^"]*"', rf'src="\1.js?v={build}"', page.read_text()))
+    page.write_text(re.sub(r'src="(data|find|app)\.js[^"]*"', rf'src="\1.js?v={build}"', page.read_text()))
 
 
 def _write_js(path: Path, name: str, data: object) -> None:

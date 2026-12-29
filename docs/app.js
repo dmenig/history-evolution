@@ -31,8 +31,6 @@ const people = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)} billion` : n >= 1e6 ? `$
 const pct = v => v >= 10 ? `${Math.round(v)}%` : v >= 0.01 ? `${+v.toPrecision(2)}%` : 'under 0.01%';
 const feel = i => i >= 60 ? 'loss of home or family' : i >= 25 ? 'livelihood or safety badly hit' : i >= 15 ? 'lasting change in work or rights' : i >= 5 ? 'daily life changed' : 'a light touch';
 
-$('names').innerHTML = [...events].sort((a, b) => b.impact - a.impact).slice(0, 1500).map(e => `<option value="${esc(e.name)}">`).join('');
-
 // ---------- lineage ----------
 // e.main is the strongest cause, which gives the line of descent.
 const chain = e => { const up = []; for (let o = e.main; o; o = o.main) up.unshift(o); return up; };
@@ -168,9 +166,10 @@ function draw() {
   shown = bySize.filter(e => e.r * k >= small && e.x + e.r > x0 && e.x - e.r < x1 && e.y + e.r > y0 && e.y - e.r < y1).slice(0, MOST);
   d3.select('#tip').attr('markerWidth', 9 / k).attr('markerHeight', 9 / k); // the same size at any zoom
   const on = new Set(shown);
-  for (const e of lit) if (seen.has(e) && !on.has(e)) { on.add(e); shown.push(e); }
+  if (gathered) { shown = gathered.picked; on.clear(); shown.forEach(e => on.add(e)); }
+  else for (const e of lit) if (seen.has(e) && !on.has(e)) { on.add(e); shown.push(e); }
   const focus = focused();
-  const drawn = links.filter(l => on.has(l.s) && on.has(l.t) && (l.main || l.s === focus || l.t === focus || links.length < 1500 || Math.min(l.s.r, l.t.r) * k > 6));
+  const drawn = links.filter(l => on.has(l.s) && on.has(l.t) && (!gathered || own(l, focus)) && (l.main || l.s === focus || l.t === focus || links.length < 1500 || Math.min(l.s.r, l.t.r) * k > 6));
   gBand.selectAll('rect').data(bands).join('rect').attr('class', 'band').attr('x', -worldW).attr('width', worldW * 3)
     .attr('y', b => b.y0).attr('height', b => b.y1 - b.y0).attr('fill-opacity', (b, i) => i % 2 ? 0 : 0.028);
   gLink.selectAll('path').data(drawn, l => l.s.i + '>' + l.t.i).join('path').attr('class', l => 'link' + (l.main ? ' main' : '') + (l.via ? ' via' : '') + (focus && own(l, focus) ? ' lit' : '')).attr('d', curve).style('stroke', l => l.main ? l.t.color : 'var(--ink)')
@@ -187,7 +186,7 @@ function draw() {
 
 // ---------- axis and labels ----------
 // Regions with room for their name. On a small screen the widest ones come first.
-const nameY = b => Math.max(T.applyY(b.y0) + 18, Math.min(18, T.applyY(b.y1) - 6));
+const nameY = b => gathered ? T.applyY(b.y0 + gathered.row / 2) + 5 : Math.max(T.applyY(b.y0) + 18, Math.min(18, T.applyY(b.y1) - 6));
 const named = () => {
   const inView = bands.filter(b => T.applyY(b.y1) >= 14 && T.applyY(b.y0) <= H - 50), kept = [];
   for (const b of [...inView].sort((a, c) => (c.y1 - c.y0) - (a.y1 - a.y0)))
@@ -216,11 +215,12 @@ function years() {
   return out.filter(y => y <= d1);
 }
 function axis() {
-  const ticks = years().map(y => [y, T.applyX(x(y))]).filter(t => t[1] > 34 && t[1] < W - 34).sort((a, b) => a[1] - b[1]);
-  gGrid.selectAll('line').data(ticks, t => t[0]).join('line').attr('class', 'grid').attr('x1', t => t[1]).attr('x2', t => t[1]).attr('y1', 0).attr('y2', H - 30);
-  gAxis.selectAll('rect').data([0]).join('rect').attr('y', H - 30).attr('width', W).attr('height', 30).attr('fill', '#15171a');
+  const floor = gathered ? gathered.floor : H;
+  const ticks = (gathered ? gathered.years.map(([y, at]) => [y, T.applyX(at)]) : years().map(y => [y, T.applyX(x(y))])).filter(t => gathered || (t[1] > 34 && t[1] < W - 34)).sort((a, b) => a[1] - b[1]);
+  gGrid.selectAll('line').data(ticks, t => t[0]).join('line').attr('class', 'grid').attr('x1', t => t[1]).attr('x2', t => t[1]).attr('y1', 0).attr('y2', floor - 30);
+  gAxis.selectAll('rect').data([0]).join('rect').attr('y', floor - 30).attr('width', W).attr('height', 30).attr('fill', '#15171a');
   let lastX = -99;
-  gAxis.selectAll('text').data(ticks.filter(t => t[1] - lastX > 60 && (lastX = t[1], true)), t => t[0]).join('text').attr('class', 'tick').attr('x', t => t[1]).attr('y', H - 10).text(t => era(t[0]));
+  gAxis.selectAll('text').data(ticks.filter(t => t[1] - lastX > 60 && (lastX = t[1], true)), t => t[0]).join('text').attr('class', 'tick').attr('x', t => gathered ? Math.max(34, Math.min(W - 24, t[1])) : t[1]).attr('y', floor - 10).text(t => era(t[0]));
   gNames.selectAll('text').data(named()).join('text').attr('class', 'bandname').attr('x', 12)
     .attr('y', nameY).text(b => b.name)
     .style('paint-order', 'stroke').attr('stroke', '#15171a').attr('stroke-width', 4);
@@ -231,6 +231,7 @@ let chosen = null, over = null, lit = new Set();
 const faded = e => chosen && !lit.has(e);
 const focused = () => chosen || over, own = (l, focus) => l.s === focus || l.t === focus;
 function labels() {
+  if (gathered) return gatheredLabels();
   const size = 13 / k, pad = 5 / k, taken = [];
   const focus = focused();
   // Region names sit over the left edge: keep event names clear of them.
@@ -275,7 +276,7 @@ function labels() {
   }
   gLead.selectAll('line').data(leads, d => d.e.i).join('line').attr('class', 'lead').attr('x1', d => d.x1).attr('y1', d => d.y1).attr('x2', d => d.x2).attr('y2', d => d.y2);
   gLabel.selectAll('text').data(show, d => d.key).join('text').attr('class', d => 'label' + (d.inside ? ' in' : '') + (lit.has(d.e) ? ' lit' : ''))
-    .attr('x', d => d.cx).attr('y', d => d.cy).attr('font-size', size).attr('stroke-width', 3.5 / k).text(d => d.text);
+    .attr('x', d => d.cx).attr('y', d => d.cy).attr('font-size', size).attr('stroke-width', 3.5 / k).style('text-anchor', null).text(d => d.text);
   for (const e of shown) if (!e.named && e.r * k >= 6.5) icons.push({ e, s: Math.min(e.r * 1.25, 24 / k), x: e.x, y: e.y });
   gIcon.selectAll('use').data(icons, d => d.e.i).join('use').attr('href', d => '#i-' + d.e.class)
     .attr('class', d => 'glyph' + (lit.has(d.e) ? ' lit' : ''))
@@ -379,9 +380,10 @@ const mapHead = d => `<div class="maphead"><h3 style="margin:0">Where, with the 
 function select(e) {
   chosen = e; over = null; $('card').style.display = 'none';
   $('panel').style.display = e ? 'block' : 'none';
-  if (e) { $('panel').innerHTML = `<button class="x" aria-label="Close">×</button><h2 style="padding-right:36px">${esc(e.name)}</h2>`; details(e, d => chosen === e && open(e, d)); }
+  if (!e || !seen.has(e)) release();
   relight();
-  if (e) center(e);
+  if (e && seen.has(e)) gather(e);
+  if (e) { $('panel').innerHTML = `<button class="x" aria-label="Close">×</button><h2 style="padding-right:36px">${esc(e.name)}</h2>`; details(e, d => chosen === e && open(e, d)); }
 }
 function open(e, d) {
   const p = $('panel'), after = e.total - e.impact;
@@ -393,6 +395,7 @@ function open(e, d) {
     <div><b>${people(e.people)}</b><span>directly affected</span></div>
     <div><b>${Math.round(e.intensity)}/100</b><span>${feel(e.intensity)}</span></div></div>
     ${after >= 0.01 ? `<p class="meta">Direct effects only. What it led to adds ${pct(after)}, counted from the links and their weights.</p>` : ''}
+    ${gathered && gathered.shown < gathered.total ? `<p class="meta">The chart shows the ${gathered.shown} strongest of its ${gathered.total} links. All are listed below.</p>` : ''}
     ${found('Figures found', d.source)}
     ${d.small ? '<p class="meta">Small by itself. It is here for what it set off.</p>' : ''}
     ${d.map ? mapHead(d) : ''}
@@ -408,14 +411,100 @@ function open(e, d) {
   show();
   if (d.map) $('mapzoom').onclick = ev => { close = !close; ev.target.textContent = close ? 'World' : 'Closer'; show(); };
 }
-function center(e) {
-  // Bring the event and its relatives into the part of the chart the panel leaves free.
-  const set = [...lit].filter(n => seen.has(n)), pw = narrow() ? 0 : 390, ph = narrow() ? H * 0.58 : 0;
-  if (!set.length) return;
-  const x0 = d3.min(set, n => n.x - n.r), x1 = d3.max(set, n => n.x + n.r), y0 = d3.min(set, n => n.y - n.r), y1 = d3.max(set, n => n.y + n.r);
-  const aw = W - pw, ah = H - 30 - ph, z = Math.max(fitK * 0.8, Math.min(Math.max(2.6, 14 / e.r), (aw - 150) / (x1 - x0 + 1), (ah - 70) / (y1 - y0 + 1)));
-  svg.transition().duration(matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 450)
-    .call(zoom.transform, d3.zoomIdentity.translate(aw / 2 - z * (x0 + x1) / 2, ah / 2 - z * (y0 + y1) / 2).scale(z));
+// Opening an event pulls its strongest causes and consequences in next to it: causes to the left,
+// consequences to the right, in order of date, each still in the band of its region. The chart
+// itself is far too wide for that, above all on a phone. `gathered` remembers what to put back.
+let gathered = null, pulling;
+const WIDE = 0.56; // how wide a letter is, in font sizes
+function gather(e, still) {
+  const small = narrow(), size = small ? 12 : 13, aw = W - (small ? 0 : 390), floor = small ? H - $('panel').offsetHeight : H, ah = floor - 36;
+  const from = new Map(), screen = n => [T.applyX(n.x), T.applyY(n.y), n.r * k];
+  if (gathered) gathered.picked.forEach(n => from.set(n, screen(n)));
+  release(true);
+  const best = side => { const m = new Map(); for (const l of links) if (own(l, e)) { const n = l.s === e ? l.t : l.s; if ((l.s === e) === side && n !== e && l.w > (m.get(n) ?? 0)) m.set(n, l.w); } return [...m].sort((a, b) => b[1] - a[1]).map(d => d[0]); };
+  const causes = best(false), effects = best(true).filter(n => !causes.includes(n)), order = [];
+  for (let i = 0; i < Math.max(causes.length, effects.length); i++) for (const side of [causes, effects]) if (side[i]) order.push(side[i]);
+  const most = d3.max([e, ...order], weightOf), low = small ? 17 : 21, R = small ? 15 : 24;
+  const radius = n => (n === e ? 9 : 4) + ((n === e ? R : low / 2) - (n === e ? 9 : 4)) * Math.sqrt(weightOf(n) / most);
+  const mid = aw * (small ? 0.5 : Math.max(0.3, Math.min(0.7, (causes.length + 1) / (order.length + 2)))), edge = small ? 14 : 24, gap = small ? 58 : 130;
+  const wide = n => n.name.length * size * WIDE;
+
+  // Rows inside each band: an event takes the first one where it and its name fit.
+  function pack(count) {
+    const use = new Set(order.slice(0, count)), spot = new Map([[e, { x: mid, r: radius(e) }]]);
+    for (const [side, x0, x1] of [[causes, edge, mid - gap], [effects, mid + gap, aw - edge]]) {
+      const inside = side.filter(n => use.has(n)).sort((a, b) => a.t0 - b.t0);
+      inside.forEach((n, i) => {
+        const at = inside.length > 1 ? x0 + (x1 - x0) * i / (inside.length - 1) : (x0 + x1) / 2, r = radius(n), w = wide(n) + r + 6;
+        // Names point away from the open event where there is room.
+        const left = side === causes ? at - w > 4 : at + w > aw - 4;
+        spot.set(n, { x: at, r, left, span: left ? [at - w - 8, at + r + 8] : [at - r - 8, at + w + 8] });
+      });
+    }
+    const tall = Math.ceil((2 * spot.get(e).r + size + 8) / low), out = [];
+    for (const name of rows) {
+      const here = [...spot.keys()].filter(n => n.region === name).sort((a, b) => a.t0 - b.t0);
+      if (!here.length) continue;
+      const mine = here.includes(e), lines = [], title = [0, 20 + name.length * 7.4];
+      const line = i => lines[i] ??= i === 0 || (mine && i === tall) ? [title] : [];
+      if (mine) for (let i = 0; i < tall; i++) line(i).push([mid - Math.max(spot.get(e).r, wide(e) / 2) - 10, mid + Math.max(spot.get(e).r, wide(e) / 2) + 10]);
+      for (const n of here) if (n !== e) {
+        const [a, b] = spot.get(n).span; let i = 0;
+        while (line(i).some(t => a < t[1] && b > t[0])) i++;
+        lines[i].push([a, b]); spot.get(n).line = i;
+      }
+      // The open event sits in the middle of its band, the other rows above and below it.
+      const above = mine ? Math.floor((lines.length - tall) / 2) : 0;
+      if (mine) for (const n of here) if (n !== e) { const i = spot.get(n).line; spot.get(n).line = i < tall ? i + above : i - tall < above ? i - tall : i; }
+      if (mine) spot.get(e).line = above;
+      out.push({ name, lines: lines.length || 1, here });
+    }
+    return { spot, out, tall, total: d3.sum(out, b => b.lines) };
+  }
+  let n = Math.min(order.length, small ? 24 : 40), p = pack(n);
+  while (n > 1 && p.total * low + p.out.length * 6 > ah) p = pack(--n);
+  const row = Math.min(small ? 26 : 34, (ah - p.out.length * 6) / p.total), picked = [...p.spot.keys()];
+  gathered = { e, picked, spot: p.spot, floor, row: row + 6, size, shown: n, total: order.length, T, x, bands, was: new Map(picked.map(n => [n, [n.x, n.y, n.r]])) };
+  for (const n of picked) if (!from.has(n)) from.set(n, screen(n));
+  let y = Math.max(0, (ah - p.total * row - p.out.length * 6) / 2);
+  bands = p.out.map(b => { const h = b.lines * row + 6, band = { name: b.name, y0: y, y1: y + h }; y += h; return band; });
+  p.out.forEach((b, i) => b.here.forEach(n => {
+    const s = p.spot.get(n);
+    s.y = bands[i].y0 + 3 + (n === e ? s.line * row + (p.tall * row - size - 4) / 2 : (s.line + 0.5) * row);
+  }));
+  // The years under the chart are those of the events themselves: the ends first, then what fits.
+  const dated = picked.filter(n => n !== e).sort((a, b) => p.spot.get(a).x - p.spot.get(b).x);
+  gathered.years = [];
+  for (const n of [e, dated[0], dated.at(-1), ...dated]) if (n) {
+    const yr = Math.floor(n.t0), at = p.spot.get(n).x;
+    if (gathered.years.every(([o, was]) => Math.abs(was - at) > 58 && (o < yr) === (was < at))) gathered.years.push([yr, at]);
+  }
+
+  const put = t => { for (const n of picked) { const s = p.spot.get(n), f = from.get(n); n.x = f[0] + (s.x - f[0]) * t; n.y = f[1] + (s.y - f[1]) * t; n.r = f[2] + (s.r - f[2]) * t; } };
+  svg.interrupt(); pulling?.stop();
+  put(1); svg.call(zoom.transform, d3.zoomIdentity);
+  if (still || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  put(0);
+  pulling = d3.timer(ms => { const t = Math.min(1, ms / 420); put(d3.easeCubicOut(t)); draw(); labels(); if (t === 1) pulling.stop(); });
+}
+// Everything back where it was before the first event was opened.
+function release(quiet) {
+  if (!gathered) return;
+  pulling?.stop();
+  for (const [n, [a, b, c]] of gathered.was) { n.x = a; n.y = b; n.r = c; }
+  const back = gathered.T; bands = gathered.bands; gathered = null;
+  svg.interrupt().call(zoom.transform, back);
+  if (!quiet) { cancelAnimationFrame(frame); axis(); draw(); labels(); }
+}
+function gatheredLabels() {
+  const { e: focus, picked, spot } = gathered, size = gathered.size / k, icons = [];
+  gLead.selectAll('line').remove();
+  gLabel.selectAll('text').data(picked, n => String(n.i)).join('text').attr('class', n => 'label lit' + (n === focus ? ' main' : ''))
+    .attr('x', n => n === focus ? n.x : n.x + (spot.get(n).left ? -1 : 1) * (n.r + 5 / k)).attr('y', n => n === focus ? n.y + n.r + size * 1.15 : n.y + size * 0.35)
+    .attr('font-size', size).attr('stroke-width', 3.5 / k).style('text-anchor', n => n === focus ? 'middle' : spot.get(n).left ? 'end' : 'start').text(n => n.name);
+  for (const e of picked) if (e.r * k >= 6.5) icons.push({ e, s: Math.min(e.r * 1.25, 24 / k), x: e.x, y: e.y });
+  gIcon.selectAll('use').data(icons, d => d.e.i).join('use').attr('href', d => '#i-' + d.e.class).attr('class', 'glyph lit')
+    .attr('x', d => d.x - d.s / 2).attr('y', d => d.y - d.s / 2).attr('width', d => d.s).attr('height', d => d.s);
 }
 $('panel').addEventListener('click', ev => {
   if (ev.target.closest('.x')) return select(null);
@@ -488,14 +577,37 @@ toggle('helpbtn', 'help'); toggle('listbtn', 'list');
 $('listbtn').addEventListener('click', () => $('list').style.display === 'block' && table());
 $('through').onclick = () => { through = !through; $('through').setAttribute('aria-pressed', through); titles(); start(); };
 $('list').addEventListener('click', ev => { const b = ev.target.closest('[data-i]'); if (b) { $('listbtn').click(); select(events[b.dataset.i]); } });
-$('search').addEventListener('change', ev => {
-  const q = ev.target.value.trim().toLowerCase(); if (!q) return;
-  const hit = events.find(e => e.name.toLowerCase() === q) || [...events].sort((a, b) => b.impact - a.impact).find(e => (e.name + ' ' + e.id).toLowerCase().includes(q));
-  if (hit) { select(hit); ev.target.value = ''; } else ev.target.select();
+
+// ---------- search ----------
+const find = finder(events), box = $('search'), hits = $('hits');
+let list = [], at = 0;
+function suggest() {
+  const q = box.value.trim(); list = q ? find(q) : []; at = 0;
+  hits.innerHTML = list.map((f, i) => `<li role="option" id="hit${i}" data-n="${i}">${icon(f.e.class)}<span><b>${esc(f.e.name)}</b>${f.by ? `<small>${esc(f.by)}</small>` : ''}</span><time>${era(Math.floor(f.e.t0))}</time></li>`).join('')
+    || `<li class="none">Nothing found. Only the ${events.length.toLocaleString('en')} events that weigh most are here.</li>`;
+  hits.style.display = q ? 'block' : 'none'; box.setAttribute('aria-expanded', !!q);
+  hits.style.left = narrow() ? '' : Math.min(0, document.documentElement.clientWidth - 12 - hits.offsetWidth - box.parentNode.getBoundingClientRect().left) + 'px';
+  mark();
+}
+function mark() {
+  [...hits.children].forEach((li, i) => li.setAttribute('aria-selected', i === at && !!list.length));
+  if (list.length) { box.setAttribute('aria-activedescendant', 'hit' + at); hits.children[at].scrollIntoView({ block: 'nearest' }); } else box.removeAttribute('aria-activedescendant');
+}
+const shut = () => { hits.style.display = 'none'; box.setAttribute('aria-expanded', false); };
+function pick(n) { const f = list[n]; if (!f) return; box.value = ''; list = []; shut(); box.blur(); select(f.e); }
+box.addEventListener('input', suggest);
+box.addEventListener('focus', () => box.value.trim() && suggest());
+box.addEventListener('blur', shut);
+box.addEventListener('keydown', ev => {
+  if (ev.key === 'Enter') { if (!list.length) suggest(); pick(at); }
+  else if ((ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && list.length) { at = (at + (ev.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length; mark(); ev.preventDefault(); }
+  else if (ev.key === 'Escape' && hits.style.display === 'block') { shut(); ev.stopPropagation(); }
 });
+hits.addEventListener('pointerdown', ev => ev.preventDefault()); // or the box loses the focus, and the list goes before the click
+hits.addEventListener('click', ev => { const li = ev.target.closest('[data-n]'); if (li) pick(+li.dataset.n); });
 addEventListener('keydown', ev => { if (ev.key === 'Escape') select(null); });
 
-function start() { layout(); fit(); relight(); axis(); }
+function start() { pulling?.stop(); gathered = null; layout(); fit(); relight(); if (chosen && seen.has(chosen)) gather(chosen, true); axis(); }
 let size = '';
 const watch = new ResizeObserver(() => { const b = $('chart').getBoundingClientRect(), s = `${Math.round(b.width)}x${Math.round(b.height)}`; if (s !== size) { size = s; start(); } });
 { const [types, at] = fromAddress(); lens = new Set(types); place = at; } look(); titles();

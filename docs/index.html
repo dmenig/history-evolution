@@ -24,6 +24,12 @@ header p{margin:0;color:var(--soft);font-size:13px;flex:1 1 220px}
 .tools select{width:180px;font:inherit;color:inherit}
 .tools select.set{background:var(--ink);color:var(--bg)}.tools option,.tools optgroup{background:var(--raise);color:var(--ink)}
 .tools button[aria-pressed=false]{color:var(--soft);background:none}
+.find{position:relative}
+#hits{position:absolute;top:43px;z-index:5;display:none;width:min(380px,calc(100vw - 24px));max-height:min(420px,60vh);overflow-y:auto;margin:0;padding:5px;list-style:none;background:var(--raise);border:1px solid var(--line);border-radius:8px;box-shadow:0 10px 30px #0009;font-size:14px;line-height:1.3}
+#hits li{display:flex;align-items:center;gap:9px;min-height:40px;padding:5px 9px;border-radius:5px;cursor:pointer}
+#hits li[aria-selected=true],#hits li:not(.none):hover{background:var(--line)}
+#hits span{flex:1;min-width:0}#hits b{font-weight:500}#hits small{display:block;color:var(--soft);font-size:12px}#hits time{flex:none;color:var(--soft);font-size:12px}#hits .icon{flex:none;color:var(--soft)}
+#hits .none{color:var(--soft);cursor:default}
 i.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:7px}
 #classes{display:flex;gap:4px;padding:5px 16px;border-bottom:1px solid var(--line);overflow-x:auto}
 #classes button{flex:none;display:flex;align-items:center;gap:6px;height:32px;padding:0 9px;border:1px solid transparent;border-radius:6px;background:none;font-size:13px;color:var(--ink)}
@@ -45,6 +51,7 @@ main{position:relative;overflow:hidden}
 .link.via{stroke-dasharray:4 5}.link.lit{stroke-opacity:.85}
 .lead{stroke:var(--soft);stroke-width:1;vector-effect:non-scaling-stroke;pointer-events:none}
 .label{fill:var(--ink);text-anchor:middle;font-weight:500;pointer-events:none;paint-order:stroke;stroke:var(--bg);stroke-linejoin:round}
+.label.main{font-weight:700}
 .label.in{fill:#15171a;font-weight:600;stroke:none}
 .busy .label:not(.lit){opacity:0}
 #card{position:absolute;left:0;top:12px;width:320px;background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:12px 14px;pointer-events:none;display:none;box-shadow:0 10px 30px #0009;font-size:13px;line-height:1.42}
@@ -84,9 +91,10 @@ td button:hover{text-decoration:underline}
 #help p{margin:0 0 8px}#help p:last-child{margin:0}
 @media(max-width:760px){
   header{padding:8px 16px;gap:8px}h1{font-size:22px}header p{display:none}
-  .tools button,.tools input,.tools select{height:44px;padding:0 10px}.tools{width:100%}.tools input,.tools select{flex:1 1 45%;width:0;font-size:16px}
+  .tools button,.tools input,.tools select{height:44px;padding:0 10px}.tools{width:100%}.tools .find,.tools select{flex:1 1 45%;width:0;font-size:16px}.tools input{width:100%}
+  .tools{position:relative}.find{position:static}#hits{left:0;right:0;width:auto}
   #classes{padding:4px 12px}#classes button{height:40px}
-  #panel{top:auto;left:0;width:auto;height:58%;border-left:0;border-top:1px solid var(--line);border-radius:14px 14px 0 0}
+  #panel{top:auto;left:0;width:auto;height:max(38%,min(52%,calc(100% - 275px)));border-left:0;border-top:1px solid var(--line);border-radius:14px 14px 0 0}
   #help{left:16px;right:16px}
   td:nth-child(2),th:nth-child(2),td:nth-child(4),th:nth-child(4),td:nth-child(6),th:nth-child(6){display:none}
 }
@@ -111,7 +119,7 @@ td button:hover{text-decoration:underline}
   <p id="hint"></p>
   <div class="tools">
     <select id="place" aria-label="Show only events that touched one region or country"></select>
-    <input id="search" type="search" placeholder="Find an event" list="names" aria-label="Find an event"><datalist id="names"></datalist>
+    <div class="find"><input id="search" type="search" placeholder="Find an event" autocomplete="off" role="combobox" aria-label="Find an event" aria-controls="hits" aria-expanded="false" aria-autocomplete="list"><ul id="hits" role="listbox" aria-label="Events found"></ul></div>
     <button id="through" aria-pressed="false" title="Size each event by its direct effects plus those of what it led to">With consequences</button>
     <button id="listbtn" aria-pressed="false">List</button>
     <button id="helpbtn" aria-pressed="false">How to read</button>
@@ -125,6 +133,7 @@ td button:hover{text-decoration:underline}
     <p><b>Left to right</b> is when it began. Busy years are given more room, and smaller events appear as you zoom in. <b>Rows</b> are where most of the people affected lived.</p>
     <p><b>Colour</b> is lineage: the more one event owes to another, the closer their colours. Far apart in time, the same colour can come back without a link. Grey events have no link to another one here. <b>Icons</b> are the type of event.</p>
     <p><b>Lines</b> run from cause to consequence, thicker when the cause mattered more. Open an event to see how likely it was to happen anyway without each cause. Each cause is judged alone, so these do not add up to 100%. Small bubbles are there because they set off a lot, or struck a small people very hard.</p>
+    <p><b>Opening an event</b> pulls its strongest causes in on its left and what it led to on its right, in order of date and in the rows of their regions. Close it, or click on empty space, to go back to where you were.</p>
     <p><b>The row of types</b> shows one type alone. Shift-click to combine several. <b>Whole world</b> opens a list of regions and of today's countries: pick one to see only what touched people there. The two work together.</p>
     <p>Sizes, links and weights are estimates by an AI model (Claude), and for the biggest events from figures and historians' views it found online, named on each. Good for comparing events, not for quoting. Borders: <a href="https://github.com/Seshat-Global-History-Databank/cliopatria">Cliopatria</a>, CC BY 4.0, simplified.</p>
   </div>
@@ -134,7 +143,8 @@ td button:hover{text-decoration:underline}
 </main>
 <script>window.BORDERS = {}; window.DETAILS = {};</script>
 <script src="vendor/d3.min.js"></script>
-<script src="data.js?v=4f11b8cd11"></script>
-<script src="app.js?v=4f11b8cd11"></script>
+<script src="data.js?v=9782f4ac7d"></script>
+<script src="find.js?v=9782f4ac7d"></script>
+<script src="app.js?v=9782f4ac7d"></script>
 </body>
 </html>
