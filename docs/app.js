@@ -14,7 +14,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const CLASSES = { war: 'War', uprising: 'Uprising', repression: 'Repression', rule: 'Rule, elections, occupation', treaty: 'Treaty and new state', law: 'Law and reform',
   economy: 'Economy', calamity: 'Famine, disease, disaster', invention: 'Invention', ideas: 'Ideas, books, systems', society: 'Society and movements' };
 const icon = c => `<svg class="icon" aria-hidden="true"><use href="#i-${c}"/></svg>`;
-const narrow = () => matchMedia('(max-width:760px)').matches;
+const sheet = () => matchMedia('(max-width:760px) and (min-height:501px)').matches; // an upright phone: the panel comes up from the bottom
 const touch = matchMedia('(hover:none)').matches;
 
 // ---------- wording ----------
@@ -55,15 +55,16 @@ function look() {
     // In a lens, a cause may act through events of other types: follow the chain up to the next
     // visible event. Its weight is the product of the weights along the way.
     if (narrowed()) {
-      const best = new Map(), climb = (e, w, path) => {
+      // Each event is climbed again only when a stronger chain reaches it.
+      const best = new Map(), reached = new Map([[t, 1]]), climb = (e, w) => {
         for (const p of e.parents) {
           const o = p.e, v = w * p.w;
-          if (v < 0.25 || o === t || path.includes(o)) continue;
-          if (!seen.has(o)) climb(o, v, [...path, o]);
-          else if (path.length && v > (best.get(o)?.w ?? 0)) best.set(o, { s: o, t, w: v, via: path });
+          if (v < 0.25 || v <= (reached.get(o) ?? 0)) continue;
+          if (!seen.has(o)) { reached.set(o, v); climb(o, v); }
+          else if (e !== t && v > (best.get(o)?.w ?? 0)) best.set(o, { s: o, t, w: v, via: true });
         }
       };
-      climb(t, 1, []);
+      climb(t, 1);
       found.push(...[...best.values()].filter(l => !found.some(f => f.s === l.s)).sort((a, b) => b.w - a.w).slice(0, 2));
     }
     const top = d3.greatest(found, l => l.w);
@@ -82,7 +83,7 @@ defs.append('marker').attr('id', 'tip').attr('viewBox', '0 0 8 8').attr('refX', 
   .append('path').attr('d', 'M0,0L8,4L0,8z').attr('fill', '#eceef0');
 
 const LEFT = 215; // room for the region names
-let bySize = [], W, H, worldW, worldH, x, bands, k = 1, T = d3.zoomIdentity, fitK = 1;
+let bySize = [], W, H, worldW, worldH, x, bands, k = 1, T = d3.zoomIdentity, fitK = 1, homeK = 1; // the zoom that shows everything, and the one it starts with
 
 const binOf = y => y < -4000 ? 1000 : y < -1000 ? 500 : y < 0 ? 200 : y < 1000 ? 100 : y < 1500 ? 50 : y < 1800 ? 20 : y < 1900 ? 10 : 2;
 function timeScale() {
@@ -109,10 +110,40 @@ const rows = (() => {
   return [...local.slice(0, at), 'Worldwide', ...local.slice(at)];
 })();
 
+// Pushes overlapping bubbles apart, the smaller one further. d3 has a force for this, but it takes
+// seconds on a phone with thousands of bubbles of very uneven sizes. Here every bubble only looks
+// at the smaller ones near it, through a grid.
+function apart(room, times) {
+  const CELL = 8;
+  let order, R;
+  const once = () => {
+    const cols = Math.ceil(worldW / CELL) + 1, high = Math.ceil(worldH / CELL) + 1, n = order.length;
+    const head = new Int32Array(cols * high).fill(-1), next = new Int32Array(n);
+    const col = v => Math.max(0, Math.min(cols - 1, Math.floor(v / CELL))), row = v => Math.max(0, Math.min(high - 1, Math.floor(v / CELL)));
+    for (let i = 0; i < n; i++) { const e = order[i], c = row(e.y + e.vy) * cols + col(e.x + e.vx); next[i] = head[c]; head[c] = i; }
+    for (let i = 0; i < n; i++) {
+      const a = order[i], ra = R[i], ax = a.x + a.vx, ay = a.y + a.vy, far = 2 * ra, c1 = col(ax + far), r1 = row(ay + far);
+      for (let r = row(ay - far); r <= r1; r++) for (let c = col(ax - far); c <= c1; c++) for (let j = head[r * cols + c]; j > i; j = next[j]) {
+        const b = order[j], both = ra + R[j];
+        const dx = a.x + a.vx - b.x - b.vx || 1e-6, dy = a.y + a.vy - b.y - b.vy || 1e-6, d2 = dx * dx + dy * dy;
+        if (d2 >= both * both) continue;
+        const d = Math.sqrt(d2), push = (both - d) / d, share = R[j] * R[j] / (ra * ra + R[j] * R[j]);
+        a.vx += dx * push * share; a.vy += dy * push * share;
+        b.vx -= dx * push * (1 - share); b.vy -= dy * push * (1 - share);
+      }
+    }
+  };
+  const force = () => { for (let i = 0; i < times; i++) once(); };
+  force.initialize = nodes => { order = [...nodes].sort((a, b) => room(b) - room(a)); R = Float64Array.from(order, room); };
+  return force;
+}
+
 function layout() {
   const box = $('chart').getBoundingClientRect();
   W = box.width; H = box.height;
-  worldW = Math.max(W, 1250); worldH = Math.max(H - 34, 760);
+  worldW = Math.max(W, 1250);
+  // A phone on its side gets a flatter chart, which fills its width.
+  worldH = H < 420 ? Math.max(340, worldW * (H - 32) / W) : Math.max(H - 34, 760);
   x = timeScale();
   const present = rows.filter(r => visible.some(e => e.region === r));
   const area = r => d3.sum(visible.filter(e => e.region === r), e => Math.sqrt(weightOf(e)));
@@ -134,7 +165,7 @@ function layout() {
   const sim = d3.forceSimulation(visible).stop()
     .force('x', d3.forceX(e => e.tx).strength(0.8))
     .force('y', d3.forceY(e => (e.band.y0 + e.band.y1) / 2).strength(0.03))
-    .force('hit', d3.forceCollide(e => e.r + Math.min(2, e.r * 0.4)).iterations(visible.length > 800 ? 1 : 3));
+    .force('hit', apart(e => e.r + Math.min(2, e.r * 0.4), visible.length > 800 ? 1 : 3));
   for (let i = 0, n = visible.length > 800 ? 90 : 220; i < n; i++) {
     sim.tick();
     for (const e of visible) {
@@ -214,13 +245,15 @@ function years() {
   [...out].forEach((y, i, all) => i && fill(all[i - 1], y, 0));
   return out.filter(y => y <= d1);
 }
+const half = y => era(y).length * 3.8 + 4; // of the width of a year, on the axis
 function axis() {
   const floor = gathered ? gathered.floor : H;
   const ticks = (gathered ? gathered.years.map(([y, at]) => [y, T.applyX(at)]) : years().map(y => [y, T.applyX(x(y))])).filter(t => gathered || (t[1] > 34 && t[1] < W - 34)).sort((a, b) => a[1] - b[1]);
   gGrid.selectAll('line').data(ticks, t => t[0]).join('line').attr('class', 'grid').attr('x1', t => t[1]).attr('x2', t => t[1]).attr('y1', 0).attr('y2', floor - 30);
   gAxis.selectAll('rect').data([0]).join('rect').attr('y', floor - 30).attr('width', W).attr('height', 30).attr('fill', '#15171a');
-  let lastX = -99;
-  gAxis.selectAll('text').data(ticks.filter(t => t[1] - lastX > 60 && (lastX = t[1], true)), t => t[0]).join('text').attr('class', 'tick').attr('x', t => gathered ? Math.max(34, Math.min(W - 24, t[1])) : t[1]).attr('y', floor - 10).text(t => era(t[0]));
+  let used = -99;
+  const told = ticks.map(([y, at]) => [y, gathered ? Math.max(half(y), Math.min(gathered.wide - half(y), at)) : at]);
+  gAxis.selectAll('text').data(told.filter(([y, at]) => at - half(y) >= used && (used = at + half(y), true)), t => t[0]).join('text').attr('class', 'tick').attr('x', t => t[1]).attr('y', floor - 10).text(t => era(t[0]));
   gNames.selectAll('text').data(named()).join('text').attr('class', 'bandname').attr('x', 12)
     .attr('y', nameY).text(b => b.name)
     .style('paint-order', 'stroke').attr('stroke', '#15171a').attr('stroke-width', 4);
@@ -257,13 +290,15 @@ function labels() {
     if (focus) for (let far = 1.2; far < 16; far += 1.2) for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
       spots.push([e.x + dx * (e.r + w / 2 + pad + (dy ? 0 : far * size)), e.y + (dy ? dy * (e.r + far * size) + size * (dy > 0 ? 1.05 : -0.35) : size * 0.35)]);
     }
-    const clear = ([cx, cy]) => {
+    const clear = ([cx, cy], over) => {
       const box = [cx - w / 2, cy - size * 0.85, cx + w / 2, cy + size * 0.2];
       if (T.applyY(box[3]) > H - 32 || T.applyY(box[1]) < 2 || T.applyX(box[0]) < 2 || T.applyX(box[2]) > W - 2) return false;
       if (taken.some(t => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) return false;
-      return !solid.some(o => o !== e && Math.hypot(o.x - Math.max(box[0], Math.min(o.x, box[2])), o.y - Math.max(box[1], Math.min(o.y, box[3]))) < o.r);
+      return over || !solid.some(o => o !== e && Math.hypot(o.x - Math.max(box[0], Math.min(o.x, box[2])), o.y - Math.max(box[1], Math.min(o.y, box[3]))) < o.r);
     };
-    const free = spots.find(clear);
+    // A big bubble squeezed between others is named across itself, rather than not at all.
+    const across = [e.x, e.y + Math.min(e.r, 12 / k) + size * 0.95];
+    const free = spots.find(s => clear(s)) ?? (e.r * k >= 17 && clear(across, true) ? across : undefined);
     if (!free && e !== focus) continue; // its name shows once there is room, by zooming or hovering
     const [cx, cy] = free || spots[0];
     taken.push([cx - w / 2 - pad, cy - size, cx + w / 2 + pad, cy + pad]);
@@ -304,7 +339,7 @@ function relight() {
 // The card sits in the far top corner, so it does not cover the related events near the pointer.
 function placeCard(ev) {
   const c = $('card'), b = c.parentElement.getBoundingClientRect(), right = ev.clientX - b.left < b.width * 0.55;
-  const free = chosen && !narrow() ? b.width - 390 : b.width;
+  const free = b.width - (chosen && !sheet() ? $('panel').offsetWidth : 0);
   c.style.left = (right ? free - c.offsetWidth - 12 : 12) + 'px';
 }
 const states = list => esc(list.slice(0, 9).join(', ')) + (list.length > 9 ? ` and ${list.length - 9} more` : '');
@@ -377,17 +412,21 @@ const found = (what, f) => f ? `<p class="meta">${what}: ${esc(f.text)}${/^https
 const section = (title, list, d, without) => list.length ? `<h3>${title}</h3>${list.map(l => rel(l, d.why?.[l.e.i], without)).join('')}` : '';
 const mapHead = d => `<div class="maphead"><h3 style="margin:0">Where, with the borders of ${era(d.map.year)}</h3><button id="mapzoom">World</button></div><div class="map"></div>
   <p class="meta">Hit hardest: ${states(d.map.main) || 'not singled out'}.${d.map.also.length ? ` Also affected: ${states(d.map.also)}.` : ''}</p>`;
-function select(e) {
+const BAR = '<div class="bar"><button class="grab" aria-label="Taller or shorter"></button><button class="x" aria-label="Close">×</button></div>';
+function select(e, moved) {
   chosen = e; over = null; $('card').style.display = 'none';
-  $('panel').style.display = e ? 'block' : 'none';
+  $('panel').style.display = e ? 'block' : 'none'; $('panel').classList.remove('tall');
+  if (e) { cover(null); $('first').style.display = 'none'; }
+  if (!moved) track(e);
+  document.title = (e ? e.name + ' · ' : '') + 'History evolution';
   if (!e || !seen.has(e)) release();
   relight();
   if (e && seen.has(e)) gather(e);
-  if (e) { $('panel').innerHTML = `<button class="x" aria-label="Close">×</button><h2 style="padding-right:36px">${esc(e.name)}</h2>`; details(e, d => chosen === e && open(e, d)); }
+  if (e) { $('panel').innerHTML = `${BAR}<h2 style="padding-right:36px">${esc(e.name)}</h2>`; details(e, d => chosen === e && open(e, d)); }
 }
 function open(e, d) {
   const p = $('panel'), after = e.total - e.impact;
-  p.innerHTML = `<button class="x" aria-label="Close">×</button><h2 style="padding-right:36px">${esc(e.name)}</h2>
+  p.innerHTML = `${BAR}<h2 style="padding-right:36px">${esc(e.name)}</h2>
     <div class="meta">${icon(e.class)} ${dates(e)} · ${esc(d.kind)} · ${esc(e.region)}</div><p>${esc(d.description)}</p>
     ${seen.has(e) ? '' : `<p class="away">Not in this view. <button data-all>See it among all events</button></p>`}
     ${e.main ? `<p class="chain">Traced back: ${chain(e).slice(-6).map(o => `<button data-i="${o.i}" style="color:${o.color}">${esc(o.name)}</button>`).join(' → ')} → ${esc(e.name)}</p>` : ''}
@@ -417,7 +456,7 @@ function open(e, d) {
 let gathered = null, pulling;
 const WIDE = 0.56; // how wide a letter is, in font sizes
 function gather(e, still) {
-  const small = narrow(), size = small ? 12 : 13, aw = W - (small ? 0 : 390), floor = small ? H - $('panel').offsetHeight : H, ah = floor - 36;
+  const small = sheet() || H < 420, size = small ? 12 : 13, aw = W - (sheet() ? 0 : $('panel').offsetWidth), floor = sheet() ? H - $('panel').offsetHeight : H, ah = floor - 36;
   const from = new Map(), screen = n => [T.applyX(n.x), T.applyY(n.y), n.r * k];
   if (gathered) gathered.picked.forEach(n => from.set(n, screen(n)));
   release(true);
@@ -426,7 +465,7 @@ function gather(e, still) {
   for (let i = 0; i < Math.max(causes.length, effects.length); i++) for (const side of [causes, effects]) if (side[i]) order.push(side[i]);
   const most = d3.max([e, ...order], weightOf), low = small ? 17 : 21, R = small ? 15 : 24;
   const radius = n => (n === e ? 9 : 4) + ((n === e ? R : low / 2) - (n === e ? 9 : 4)) * Math.sqrt(weightOf(n) / most);
-  const mid = aw * (small ? 0.5 : Math.max(0.3, Math.min(0.7, (causes.length + 1) / (order.length + 2)))), edge = small ? 14 : 24, gap = small ? 58 : 130;
+  const mid = aw * (sheet() ? 0.5 : Math.max(0.3, Math.min(0.7, (causes.length + 1) / (order.length + 2)))), edge = small ? 14 : 24, gap = small ? 58 : 130;
   const wide = n => n.name.length * size * WIDE;
 
   // Rows inside each band: an event takes the first one where it and its name fit.
@@ -464,7 +503,7 @@ function gather(e, still) {
   let n = Math.min(order.length, small ? 24 : 40), p = pack(n);
   while (n > 1 && p.total * low + p.out.length * 6 > ah) p = pack(--n);
   const row = Math.min(small ? 26 : 34, (ah - p.out.length * 6) / p.total), picked = [...p.spot.keys()];
-  gathered = { e, picked, spot: p.spot, floor, row: row + 6, size, shown: n, total: order.length, T, x, bands, was: new Map(picked.map(n => [n, [n.x, n.y, n.r]])) };
+  gathered = { e, picked, spot: p.spot, floor, wide: aw, row: row + 6, size, shown: n, total: order.length, T, x, bands, was: new Map(picked.map(n => [n, [n.x, n.y, n.r]])) };
   for (const n of picked) if (!from.has(n)) from.set(n, screen(n));
   let y = Math.max(0, (ah - p.total * row - p.out.length * 6) / 2);
   bands = p.out.map(b => { const h = b.lines * row + 6, band = { name: b.name, y0: y, y1: y + h }; y += h; return band; });
@@ -477,11 +516,12 @@ function gather(e, still) {
   gathered.years = [];
   for (const n of [e, dated[0], dated.at(-1), ...dated]) if (n) {
     const yr = Math.floor(n.t0), at = p.spot.get(n).x;
-    if (gathered.years.every(([o, was]) => Math.abs(was - at) > 58 && (o < yr) === (was < at))) gathered.years.push([yr, at]);
+    const told = (y, at) => Math.max(half(y), Math.min(aw - half(y), at));
+    if (gathered.years.every(([o, was]) => Math.abs(told(o, was) - told(yr, at)) > half(o) + half(yr) && (o < yr) === (was < at))) gathered.years.push([yr, at]);
   }
 
   const put = t => { for (const n of picked) { const s = p.spot.get(n), f = from.get(n); n.x = f[0] + (s.x - f[0]) * t; n.y = f[1] + (s.y - f[1]) * t; n.r = f[2] + (s.r - f[2]) * t; } };
-  svg.interrupt(); pulling?.stop();
+  svg.interrupt(); pulling?.stop(); zoom.scaleExtent([1, 8]);
   put(1); svg.call(zoom.transform, d3.zoomIdentity);
   if (still || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
   put(0);
@@ -493,7 +533,7 @@ function release(quiet) {
   pulling?.stop();
   for (const [n, [a, b, c]] of gathered.was) { n.x = a; n.y = b; n.r = c; }
   const back = gathered.T; bands = gathered.bands; gathered = null;
-  svg.interrupt().call(zoom.transform, back);
+  svg.interrupt().call(zoom.scaleExtent([fitK, 90]).transform, back);
   if (!quiet) { cancelAnimationFrame(frame); axis(); draw(); labels(); }
 }
 function gatheredLabels() {
@@ -506,7 +546,21 @@ function gatheredLabels() {
   gIcon.selectAll('use').data(icons, d => d.e.i).join('use').attr('href', d => '#i-' + d.e.class).attr('class', 'glyph lit')
     .attr('x', d => d.x - d.s / 2).attr('y', d => d.y - d.s / 2).attr('width', d => d.s).attr('height', d => d.s);
 }
+// On an upright phone the panel follows the finger by its handle: up for the full height, down to
+// shrink it, then to close it. A tap on the handle does the same without dragging.
+let hold = null;
+$('panel').addEventListener('pointerdown', ev => { if (ev.target.closest('.grab')) { hold = { y: ev.clientY, h: $('panel').offsetHeight, by: 0 }; ev.target.setPointerCapture(ev.pointerId); } });
+$('panel').addEventListener('pointermove', ev => { if (hold) { hold.by = hold.y - ev.clientY; $('panel').style.height = Math.max(60, Math.min(H, hold.h + hold.by)) + 'px'; } });
+for (const end of ['pointerup', 'pointercancel']) $('panel').addEventListener(end, () => {
+  if (!hold) return;
+  const { by } = hold, tall = $('panel').classList.contains('tall'); hold = null; $('panel').style.height = '';
+  if (Math.abs(by) < 6) $('panel').classList.toggle('tall');
+  else if (by > 40) $('panel').classList.add('tall');
+  else if (by < -40 && tall) $('panel').classList.remove('tall');
+  else if (by < -40) select(null);
+});
 $('panel').addEventListener('click', ev => {
+  if (ev.target.closest('.grab')) { if (!ev.detail) $('panel').classList.toggle('tall'); return; } // from the keyboard
   if (ev.target.closest('.x')) return select(null);
   const b = ev.target.closest('[data-i]'); if (b) return select(events[b.dataset.i]);
   if (ev.target.closest('[data-all]')) { const e = chosen; setLens([], ''); select(e); }
@@ -514,15 +568,34 @@ $('panel').addEventListener('click', ev => {
 
 // ---------- controls ----------
 let frame;
-const zoom = d3.zoom().scaleExtent([0.3, 90]).on('zoom', ev => {
+// The chart cannot be pushed off the screen: each side stops at the edge, and what is smaller than the screen sits in its middle.
+const zoom = d3.zoom().constrain(t => {
+  // Zoomed in, the empty margins before the first event and after the last do not grow along.
+  const hold = (at, long, room, before = 0, after = 0) => long * t.k <= room ? (room - long * t.k) / 2
+    : Math.max(room - long * t.k + Math.max(0, after * t.k - 80), Math.min(0, Math.min(LEFT, room / 2) - before * t.k, at));
+  const [w, h, wide, high] = gathered ? [gathered.wide, gathered.floor - 32, gathered.wide, gathered.floor - 32] : [worldW, worldH, W, H - 32];
+  return d3.zoomIdentity.translate(hold(t.x, w, wide, gathered ? 0 : LEFT, gathered ? 0 : 50), hold(t.y, h, high)).scale(t.k);
+}).on('zoom', ev => {
   T = ev.transform; k = T.k; view.attr('transform', T);
+  if (ev.sourceEvent) $('first').style.display = 'none';
+  $('whole').style.display = Math.abs(Math.log(k / (gathered ? 1 : homeK))) > 0.25 ? 'block' : 'none';
+  $('whole').style.right = (gathered ? W - gathered.wide : 0) + 12 + 'px';
   cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { axis(); draw(); labels(); });
 });
-svg.call(zoom).on('dblclick.zoom', null).on('click', () => select(null));
+// A finger is wide: a tap beside a small bubble counts for that bubble.
+function near(ev) {
+  const [px, py] = d3.pointer(ev, svg.node()), far = e => Math.hypot(T.applyX(e.x) - px, T.applyY(e.y) - py) - e.r * k;
+  const e = d3.least(shown.filter(e => !faded(e)), far);
+  return e && far(e) < 16 ? e : null;
+}
+svg.call(zoom).on('dblclick.zoom', null).on('click', ev => { const e = touch || ev.pointerType === 'touch' ? near(ev) : null; if (!e || e !== chosen) select(e); });
+gLabel.on('click', ev => { const d = ev.target.__data__, e = d.e ?? d; ev.stopPropagation(); if (e !== chosen && !faded(e)) select(e); });
+view.classed('finger', touch);
+$('whole').onclick = () => svg.transition().duration(300).call(zoom.scaleTo, gathered ? 1 : homeK);
 function fit() {
   fitK = Math.min(W / worldW, (H - 32) / worldH);
-  const z = narrow() ? (H - 32) / worldH : fitK;
-  svg.call(zoom.transform, d3.zoomIdentity.translate(narrow() ? 0 : (W - worldW * z) / 2, 0).scale(z));
+  const z = homeK = sheet() ? (H - 32) / worldH : fitK;
+  svg.call(zoom.scaleExtent([fitK, 90]).transform, d3.zoomIdentity.translate(sheet() ? 0 : (W - worldW * z) / 2, 0).scale(z));
 }
 $('classes').innerHTML = `<button data-class="">All</button>` + Object.entries(CLASSES).map(([c, name]) => `<button data-class="${c}">${icon(c)}${name}</button>`).join('');
 $('classes').addEventListener('click', ev => {
@@ -535,28 +608,46 @@ $('classes').addEventListener('click', ev => {
 // The number of events next to each place counts only the types chosen.
 function listPlaces() {
   const pool = events.filter(e => !lens.size || lens.has(e.class));
-  const counted = [...places].map(([key, name]) => ({ key, name, n: pool.filter(e => touches(e, key)).length })).filter(p => p.n || p.key === place);
+  const tally = new Map();
+  for (const e of pool) for (const p of new Set([...e.countries.main, ...e.countries.also, slug(e.region), ...e.countries.main.map(c => slug(regionOf[c] ?? ''))])) tally.set(p, (tally.get(p) ?? 0) + 1);
+  const counted = [...places].map(([key, name]) => ({ key, name, n: tally.get(key) ?? 0 })).filter(p => p.n || p.key === place);
   const group = (label, list) => `<optgroup label="${label}">${list.map(p => `<option value="${p.key}">${esc(p.name)} (${p.n})</option>`).join('')}</optgroup>`;
   $('place').innerHTML = '<option value="">Whole world</option>' + group('Regions', counted.filter(p => !regionOf[p.key]))
     + group("Today's countries", counted.filter(p => regionOf[p.key]).sort((a, b) => a.name.localeCompare(b.name)));
   $('place').value = place;
 }
 $('place').addEventListener('change', ev => setLens([...lens], ev.target.value));
-// The address keeps the view (#law, #war+treaty, #law@IN, #@europe), so it can be shared and the
-// back button works.
+// The address keeps the view and the open event (#law, #war+treaty, #law@IN, #@europe, #war/Black_Death),
+// so it can be shared and the back button works.
+const byId = new Map(events.map(e => [e.id, e]));
 function fromAddress() {
-  const [types, at] = decodeURIComponent(location.hash.slice(1)).split('@');
-  return [types.split('+').filter(c => CLASSES[c]), places.has(at) ? at : ''];
+  const [, seenAs, id] = /^([^/]*)\/?(.*)$/.exec(location.hash.slice(1)), read = s => { try { return decodeURIComponent(s); } catch { return ''; } };
+  const [types, at] = read(seenAs).split('@');
+  return [types.split('+').filter(c => CLASSES[c]), places.has(at) ? at : '', byId.get(read(id).replace(/_/g, ' ')) ?? null];
 }
-const address = (classes, at) => [...classes].join('+') + (at ? '@' + at : '');
+const address = (classes, at, e) => [...classes].join('+') + (at ? '@' + at : '') + (e ? '/' + encodeURIComponent(e.id).replace(/%20/g, '_') : '');
+const link = hash => hash ? '#' + hash : location.pathname + location.search;
+// Each event opened is one step back. Closing goes back over all of them at once.
+function track(e) {
+  const hash = address(lens, place, e), depth = history.state?.depth ?? 0;
+  if (hash === address(...fromAddress())) return;
+  if (e) history.pushState({ depth: depth + 1 }, '', link(hash));
+  else if (depth) history.go(-depth);
+  else history.replaceState(null, '', link(hash));
+}
 function setLens(classes, at, moved) {
   lens = new Set(classes); place = at;
   const hash = address(lens, place);
-  if (!moved && hash !== address(...fromAddress())) history.pushState(null, '', hash ? '#' + hash : location.pathname + location.search);
-  chosen = over = null; $('panel').style.display = $('card').style.display = 'none';
+  if (!moved && hash !== address(...fromAddress())) history.pushState(null, '', link(hash));
+  chosen = over = null; $('panel').style.display = $('card').style.display = 'none'; document.title = 'History evolution';
+  if ($('help').style.display === 'block') cover(null);
   look(); titles(); start();
 }
-addEventListener('popstate', () => setLens(...fromAddress(), true));
+addEventListener('popstate', () => {
+  const [types, at, e] = fromAddress();
+  if (address(types, at) !== address(lens, place)) setLens(types, at, true);
+  if (e !== chosen) select(e, true);
+});
 function titles() {
   for (const b of $('classes').children) b.setAttribute('aria-pressed', b.dataset.class ? lens.has(b.dataset.class) : !lens.size);
   const on = $('classes').querySelector('[aria-pressed=true]');
@@ -564,29 +655,46 @@ function titles() {
   const names = [...lens].map((c, i) => i ? CLASSES[c].toLowerCase() : CLASSES[c]).join(' + ');
   listPlaces();
   $('place').classList.toggle('set', !!place);
-  $('title').textContent = `${[names, places.get(place)].filter(Boolean).join(', ') || 'What changed the most lives'}, ${era(Math.floor(narrowed() && visible.length ? visible[0].t0 : first))} to today`;
+  $('title').innerHTML = `${esc([names, places.get(place)].filter(Boolean).join(', ') || 'What changed the most lives')}<span class="when">, ${era(Math.floor(narrowed() && visible.length ? visible[0].t0 : first))} to today</span>`;
   $('hint').textContent = `${visible.length.toLocaleString('en')} event${visible.length === 1 ? '' : 's'}. ${!visible.length ? 'Nothing big enough here yet. Try fewer filters.' : narrowed() ? 'Sizes compare them with each other. Dashed lines go through events of other types.' : `Zoom in for smaller ones. ${touch ? 'Tap' : 'Hover or click'} one for its causes and consequences.`}`;
   if ($('list').style.display === 'block') table();
 }
 function table() {
-  $('list').innerHTML = `<table><thead><tr><th>Event</th><th>Type</th><th>Began</th><th>Region</th><th>Share of humanity</th><th>With what it led to</th><th>People affected</th></tr></thead><tbody>${[...visible].sort((a, b) => weightOf(b) - weightOf(a))
-    .map(e => `<tr><td><button data-i="${e.i}"><i class="dot" style="background:${e.color}"></i>${esc(e.name)}</button></td><td>${CLASSES[e.class]}</td><td>${era(Math.floor(e.t0))}</td><td>${esc(e.region)}</td><td>${pct(e.impact)}</td><td>${pct(e.total)}</td><td>${people(e.people)}</td></tr>`).join('')}</tbody></table>`;
+  $('list').classList.toggle('through', through);
+  const sorted = [...visible].sort((a, b) => weightOf(b) - weightOf(a));
+  // A screenful or so at a time: thousands of rows at once take seconds on a phone.
+  more = () => {
+    const next = sorted.splice(0, 150);
+    if (next.length) $('list').querySelector('tbody').insertAdjacentHTML('beforeend', next.map(line).join(''));
+  };
+  $('list').innerHTML = `<table><thead><tr><th>Event</th><th>Type</th><th>Began</th><th>Region</th><th>Share of humanity</th><th>With what it led to</th><th>People affected</th></tr></thead><tbody></tbody></table>`;
+  $('list').scrollTop = 0; more();
 }
-function toggle(button, box) { $(button).onclick = () => { const on = $(box).style.display !== 'block'; $(box).style.display = on ? 'block' : 'none'; $(button).setAttribute('aria-pressed', on); }; }
-toggle('helpbtn', 'help'); toggle('listbtn', 'list');
-$('listbtn').addEventListener('click', () => $('list').style.display === 'block' && table());
+const line = e => `<tr><td><button data-i="${e.i}"><i class="dot" style="background:${e.color}"></i>${esc(e.name)}</button></td><td>${CLASSES[e.class]}</td><td>${era(Math.floor(e.t0))}</td><td>${esc(e.region)}</td><td>${pct(e.impact)}</td><td>${pct(e.total)}</td><td>${people(e.people)}</td></tr>`;
+let more = () => {};
+$('list').addEventListener('scroll', () => { const l = $('list'); if (l.scrollTop + 3 * l.clientHeight > l.scrollHeight) more(); }, { passive: true });
+// The list and the help lie over the chart, one at a time.
+function cover(box) {
+  for (const b of ['help', 'list']) { $(b).style.display = b === box ? 'block' : 'none'; $(b + 'btn').setAttribute('aria-pressed', b === box); }
+  if (box === 'list') table();
+}
+for (const b of ['help', 'list']) $(b + 'btn').onclick = () => cover($(b).style.display === 'block' ? null : b);
+$('help').addEventListener('click', ev => ev.target.closest('.x') && cover(null));
 $('through').onclick = () => { through = !through; $('through').setAttribute('aria-pressed', through); titles(); start(); };
-$('list').addEventListener('click', ev => { const b = ev.target.closest('[data-i]'); if (b) { $('listbtn').click(); select(events[b.dataset.i]); } });
+$('list').addEventListener('click', ev => { const b = ev.target.closest('tbody tr')?.querySelector('[data-i]'); if (b) select(events[b.dataset.i]); });
 
 // ---------- search ----------
-const find = finder(events), box = $('search'), hits = $('hits');
+const box = $('search'), hits = $('hits');
+let find = q => (find = finder(events))(q); // built once the chart is there, or at the first search
+setTimeout(() => find('war'), 1500);
+if (matchMedia('(max-width:760px)').matches) box.placeholder = 'Search';
 let list = [], at = 0;
 function suggest() {
   const q = box.value.trim(); list = q ? find(q) : []; at = 0;
   hits.innerHTML = list.map((f, i) => `<li role="option" id="hit${i}" data-n="${i}">${icon(f.e.class)}<span><b>${esc(f.e.name)}</b>${f.by ? `<small>${esc(f.by)}</small>` : ''}</span><time>${era(Math.floor(f.e.t0))}</time></li>`).join('')
     || `<li class="none">Nothing found. Only the ${events.length.toLocaleString('en')} events that weigh most are here.</li>`;
   hits.style.display = q ? 'block' : 'none'; box.setAttribute('aria-expanded', !!q);
-  hits.style.left = narrow() ? '' : Math.min(0, document.documentElement.clientWidth - 12 - hits.offsetWidth - box.parentNode.getBoundingClientRect().left) + 'px';
+  hits.style.left = getComputedStyle(box.parentNode).position === 'static' ? '' : Math.min(0, document.documentElement.clientWidth - 12 - hits.offsetWidth - box.parentNode.getBoundingClientRect().left) + 'px';
   mark();
 }
 function mark() {
@@ -597,7 +705,7 @@ const shut = () => { hits.style.display = 'none'; box.setAttribute('aria-expande
 function pick(n) { const f = list[n]; if (!f) return; box.value = ''; list = []; shut(); box.blur(); select(f.e); }
 box.addEventListener('input', suggest);
 box.addEventListener('focus', () => box.value.trim() && suggest());
-box.addEventListener('blur', shut);
+box.addEventListener('blur', () => { shut(); resized(); });
 box.addEventListener('keydown', ev => {
   if (ev.key === 'Enter') { if (!list.length) suggest(); pick(at); }
   else if ((ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && list.length) { at = (at + (ev.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length; mark(); ev.preventDefault(); }
@@ -605,11 +713,21 @@ box.addEventListener('keydown', ev => {
 });
 hits.addEventListener('pointerdown', ev => ev.preventDefault()); // or the box loses the focus, and the list goes before the click
 hits.addEventListener('click', ev => { const li = ev.target.closest('[data-n]'); if (li) pick(+li.dataset.n); });
-addEventListener('keydown', ev => { if (ev.key === 'Escape') select(null); });
+addEventListener('keydown', ev => { if (ev.key !== 'Escape') return; if ($('help').style.display === 'block' || $('list').style.display === 'block') cover(null); else select(null); });
 
 function start() { pulling?.stop(); gathered = null; layout(); fit(); relight(); if (chosen && seen.has(chosen)) gather(chosen, true); axis(); }
 let size = '';
-const watch = new ResizeObserver(() => { const b = $('chart').getBoundingClientRect(), s = `${Math.round(b.width)}x${Math.round(b.height)}`; if (s !== size) { size = s; start(); } });
+function resized() {
+  if (size && touch && document.activeElement === box) return; // only the keyboard coming up
+  const b = $('chart').getBoundingClientRect(), s = `${Math.round(b.width)}x${Math.round(b.height)}`, opening = !size;
+  if (s === size) return;
+  size = s; start();
+  if (!opening) return;
+  $('wait').remove();
+  const e = fromAddress()[2];
+  if (e) select(e, true); else if (touch) { $('first').style.display = 'block'; setTimeout(() => $('first').style.display = 'none', 7000); }
+}
+const watch = new ResizeObserver(resized);
 { const [types, at] = fromAddress(); lens = new Set(types); place = at; } look(); titles();
 watch.observe($('chart'));
 }

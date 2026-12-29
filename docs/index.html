@@ -10,7 +10,7 @@
 :root{color-scheme:dark;--bg:#15171a;--raise:#1e2125;--line:#34383e;--ink:#eceef0;--soft:#a4aab2;
   --sans:Inter,system-ui,"Segoe UI",sans-serif;--serif:Newsreader,Georgia,serif}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%;margin:0}
+html,body{height:100%;margin:0;overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans);display:grid;grid-template-rows:auto auto minmax(0,1fr);overflow:hidden}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -39,7 +39,7 @@ i.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right
 .glyph{fill:none;stroke:#15171a;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .busy .glyph:not(.lit){opacity:.13}
 main{position:relative;overflow:hidden}
-#chart{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#chart{display:block;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;width:100%;height:100%;touch-action:none;cursor:grab}
 .band{fill:#fff}.bandname{fill:var(--soft);font-size:13px;font-weight:500}
 .grid{stroke:var(--line);stroke-width:1}.tick{fill:var(--soft);font-size:13px;text-anchor:middle}
 .node{cursor:pointer}
@@ -54,6 +54,12 @@ main{position:relative;overflow:hidden}
 .label.main{font-weight:700}
 .label.in{fill:#15171a;font-weight:600;stroke:none}
 .busy .label:not(.lit){opacity:0}
+/* A name is easier to hit with a finger than its bubble. */
+.finger .label:not(.in),.held .label{pointer-events:auto;cursor:pointer}.busy .label:not(.lit){pointer-events:none}
+#whole,#first{position:absolute;z-index:1;background:var(--raise);border:1px solid var(--line);border-radius:22px;font-size:13px;display:none}
+#whole{top:10px;right:12px;height:40px;padding:0 14px}
+#first,#wait{left:50%;transform:translateX(-50%);margin:0;text-align:center}#first{bottom:44px;width:max-content;max-width:calc(100% - 32px);padding:9px 16px;pointer-events:none;box-shadow:0 6px 20px #0009}
+#wait{position:absolute;top:40%;color:var(--soft)}
 #card{position:absolute;left:0;top:12px;width:320px;background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:12px 14px;pointer-events:none;display:none;box-shadow:0 10px 30px #0009;font-size:13px;line-height:1.42}
 #card h2{font-size:19px}
 #card dl{margin:8px 0 0;display:grid;grid-template-columns:66px 1fr;gap:4px 8px}
@@ -63,10 +69,12 @@ h2{font:500 26px/1.12 var(--serif);margin:0}
 .chain{font-size:13px;line-height:1.7;color:var(--soft)}
 .chain button{background:none;border:0;padding:0;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;text-align:left}
 .meta{color:var(--soft);font-size:13px;margin:4px 0 8px}
-#panel{position:absolute;right:0;top:0;bottom:0;width:390px;background:var(--raise);border-left:1px solid var(--line);padding:18px 20px 28px;overflow-y:auto;display:none}
+#panel{position:absolute;right:0;top:0;bottom:0;width:390px;background:var(--raise);border-left:1px solid var(--line);padding:18px 20px 28px;overflow-y:auto;overscroll-behavior:contain;display:none}
 #panel p{margin:8px 0}
 #panel h3{font-size:14px;font-weight:600;margin:20px 0 6px}
-.x{position:absolute;top:10px;right:10px;width:40px;height:40px;border:0;background:none;font-size:24px;line-height:1}
+.short,.grab{display:none}
+.bar{position:sticky;top:0;height:0;z-index:2}
+.x{position:absolute;top:-14px;right:-10px;width:44px;height:44px;border:0;border-radius:50%;background:var(--raise);font-size:24px;line-height:1}
 .facts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
 .facts b{display:block;font:500 23px/1.15 var(--serif)}
 .facts span{font-size:13px;line-height:1.3;color:var(--soft);display:block}
@@ -80,24 +88,47 @@ h2{font:500 26px/1.12 var(--serif);margin:0}
 .maphead{display:flex;justify-content:space-between;align-items:center}
 .maphead button{background:none;border:0;color:var(--soft);text-decoration:underline;font-size:13px;padding:10px 0}
 a{color:var(--ink)}
-#list{position:absolute;inset:0;background:var(--bg);overflow:auto;padding:8px 20px 30px;display:none}
+#list{position:absolute;inset:0;z-index:3;background:var(--bg);overflow:auto;overscroll-behavior:contain;padding:8px 20px 30px;display:none}
 table{border-collapse:collapse;width:100%;max-width:1000px;font-size:14px}
 th{position:sticky;top:-8px;background:var(--bg);text-align:left;color:var(--soft);font-weight:500}
 th,td{padding:8px 14px 8px 0;border-bottom:1px solid var(--line)}
 td:nth-child(n+5),th:nth-child(n+5){text-align:right;font-variant-numeric:tabular-nums}
 td button{background:none;border:0;padding:0;text-align:left;font-weight:500}
 td button:hover{text-decoration:underline}
-#help{position:absolute;left:20px;bottom:42px;max-width:400px;background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:14px 16px;font-size:13.5px;display:none;z-index:2}
+#help{position:absolute;left:20px;bottom:42px;max-width:400px;max-height:calc(100% - 54px);overflow:auto;overscroll-behavior:contain;background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:14px 16px;font-size:13.5px;display:none;z-index:4}
+#help h2{margin:0 40px 10px 0;font-size:22px}
 #help p{margin:0 0 8px}#help p:last-child{margin:0}
-@media(max-width:760px){
-  header{padding:8px 16px;gap:8px}h1{font-size:22px}header p{display:none}
-  .tools button,.tools input,.tools select{height:44px;padding:0 10px}.tools{width:100%}.tools .find,.tools select{flex:1 1 45%;width:0;font-size:16px}.tools input{width:100%}
-  .tools{position:relative}.find{position:static}#hits{left:0;right:0;width:auto}
-  #classes{padding:4px 12px}#classes button{height:40px}
-  #panel{top:auto;left:0;width:auto;height:max(38%,min(52%,calc(100% - 275px)));border-left:0;border-top:1px solid var(--line);border-radius:14px 14px 0 0}
-  #help{left:16px;right:16px}
-  td:nth-child(2),th:nth-child(2),td:nth-child(4),th:nth-child(4),td:nth-child(6),th:nth-child(6){display:none}
+@media(hover:none){.mouse{display:none}.chain{line-height:2.3}.meta a,.away button{display:inline-block;padding:8px 0}}
+@media(max-width:760px),(max-height:500px){
+  /* The title shares its row with the list and the help, so that the chart keeps most of the screen. */
+  header{position:relative;padding:6px 12px;gap:0 6px}header p,.when{display:none}.tools{display:contents}
+  h1{flex:1 1 calc(100% - 130px);font-size:clamp(18px,5.1vw,21px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
+  header::after{content:"";order:1;flex:0 0 100%;height:6px}
+  #listbtn,#helpbtn{order:1;height:40px;min-width:44px}.long{display:none}.short{display:inline}
+  #place,.find,#through{order:2;flex:1 1 0;width:0}#place{flex-grow:1.3}#place,#search{height:44px;padding:0 6px 0 8px;font-size:16px;text-overflow:ellipsis}#search{width:100%}
+  #through{flex:0 0 94px;height:44px;padding:0 4px;font-size:12.5px;line-height:1.2}
+  .find{position:static}#hits{top:auto;left:12px;right:12px;width:auto;margin-top:4px}#hits li{min-height:44px}
+  header:has(#search:focus) :is(#place,#through){display:none}header:has(#search:focus) .find{flex-basis:100%}
+  #classes{padding:3px 8px;scrollbar-width:none}#classes button{height:40px}
+  #help{inset:0;max-width:none;max-height:none;border:0;border-radius:0;font-size:15px}
+  #list{padding:0 12px 30px}th{top:0}
+  td:nth-child(n+2):not(:nth-child(3),:nth-child(5)),th:nth-child(n+2):not(:nth-child(3),:nth-child(5)){display:none}
+  #list.through :is(td,th):nth-child(5){display:none}#list.through :is(td,th):nth-child(6){display:table-cell}
+  td{padding-top:0;padding-bottom:0;height:46px;white-space:nowrap}td:first-child{white-space:normal}td button{width:100%;min-height:46px}
 }
+@media(max-width:760px) and (min-height:501px){
+  #panel{top:auto;left:0;width:auto;height:max(38%,min(52%,calc(100% - 275px)));padding-top:0;border-left:0;border-top:1px solid var(--line);border-radius:14px 14px 0 0}
+  #panel.tall{height:100%;border-radius:0}
+  #panel .bar{top:0;height:24px;margin:0 -20px;background:var(--raise)}#panel .x{top:6px;right:8px}
+  .grab{display:block;position:absolute;inset:0 0 -8px;width:100%;border:0;background:none;touch-action:none}
+  .grab::before{content:"";position:absolute;left:50%;top:9px;width:44px;height:5px;margin-left:-22px;border-radius:3px;background:#5b626b}
+}
+@media(max-height:500px){
+  header{flex-wrap:nowrap;padding:4px 12px}header::after{display:none}h1{flex:1 1 0}#listbtn,#helpbtn{order:3}#place,.find{flex:0 1 150px}#place,#search,#through,#listbtn,#helpbtn{height:40px}
+  header:has(#search:focus) .find{flex:1 1 60%}
+  #classes button{height:34px}#panel{width:min(390px,46%)}#first br{display:none}
+}
+@media(max-height:500px) and (max-width:760px){h1{display:none}#place,.find{flex:1 1 0}}
 </style>
 </head>
 <body>
@@ -122,19 +153,23 @@ td button:hover{text-decoration:underline}
     <div class="find"><input id="search" type="search" placeholder="Find an event" autocomplete="off" role="combobox" aria-label="Find an event" aria-controls="hits" aria-expanded="false" aria-autocomplete="list"><ul id="hits" role="listbox" aria-label="Events found"></ul></div>
     <button id="through" aria-pressed="false" title="Size each event by its direct effects plus those of what it led to">With consequences</button>
     <button id="listbtn" aria-pressed="false">List</button>
-    <button id="helpbtn" aria-pressed="false">How to read</button>
+    <button id="helpbtn" aria-pressed="false" aria-label="How to read"><span class="long">How to read</span><span class="short">?</span></button>
   </div>
 </header>
 <nav id="classes" aria-label="Show only some types of event"></nav>
 <main>
   <svg id="chart" role="img" aria-label="Timeline of events linked by cause. The List button gives the same events as a table."></svg>
+  <p id="wait">Loading the events…</p>
+  <button id="whole">Reset zoom</button>
+  <p id="first">Swipe to move through time, pinch to zoom,<br>tap an event for its causes.</p>
   <div id="help">
+    <div class="bar"><button class="x" aria-label="Close">×</button></div><h2>How to read</h2>
     <p><b>Size</b> is a share of humanity: people directly affected × how hard it hit them, out of everyone who lived while it lasted. A law, an idea or an invention counts its first hundred years. <b>With consequences</b> adds what each event led to, in proportion to the weight of the links.</p>
     <p><b>Left to right</b> is when it began. Busy years are given more room, and smaller events appear as you zoom in. <b>Rows</b> are where most of the people affected lived.</p>
     <p><b>Colour</b> is lineage: the more one event owes to another, the closer their colours. Far apart in time, the same colour can come back without a link. Grey events have no link to another one here. <b>Icons</b> are the type of event.</p>
     <p><b>Lines</b> run from cause to consequence, thicker when the cause mattered more. Open an event to see how likely it was to happen anyway without each cause. Each cause is judged alone, so these do not add up to 100%. Small bubbles are there because they set off a lot, or struck a small people very hard.</p>
-    <p><b>Opening an event</b> pulls its strongest causes in on its left and what it led to on its right, in order of date and in the rows of their regions. Close it, or click on empty space, to go back to where you were.</p>
-    <p><b>The row of types</b> shows one type alone. Shift-click to combine several. <b>Whole world</b> opens a list of regions and of today's countries: pick one to see only what touched people there. The two work together.</p>
+    <p><b>Opening an event</b> pulls its strongest causes in on its left and what it led to on its right, in order of date and in the rows of their regions. Close it, or pick an empty spot, to go back to where you were.</p>
+    <p><b>The row of types</b> shows one type alone. <span class="mouse">Shift-click to combine several.</span> <b>Whole world</b> opens a list of regions and of today's countries: pick one to see only what touched people there. The two work together.</p>
     <p>Sizes, links and weights are estimates by an AI model (Claude), and for the biggest events from figures and historians' views it found online, named on each. Good for comparing events, not for quoting. Borders: <a href="https://github.com/Seshat-Global-History-Databank/cliopatria">Cliopatria</a>, CC BY 4.0, simplified.</p>
   </div>
   <div id="card"></div>
@@ -143,8 +178,8 @@ td button:hover{text-decoration:underline}
 </main>
 <script>window.BORDERS = {}; window.DETAILS = {};</script>
 <script src="vendor/d3.min.js"></script>
-<script src="data.js?v=9782f4ac7d"></script>
-<script src="find.js?v=9782f4ac7d"></script>
-<script src="app.js?v=9782f4ac7d"></script>
+<script src="data.js?v=7f3000749a"></script>
+<script src="find.js?v=7f3000749a"></script>
+<script src="app.js?v=7f3000749a"></script>
 </body>
 </html>
