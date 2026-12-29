@@ -250,9 +250,9 @@ function axis() {
   const floor = gathered ? gathered.floor : H;
   const ticks = (gathered ? gathered.years.map(([y, at]) => [y, T.applyX(at)]) : years().map(y => [y, T.applyX(x(y))])).filter(t => gathered || (t[1] > 34 && t[1] < W - 34)).sort((a, b) => a[1] - b[1]);
   gGrid.selectAll('line').data(ticks, t => t[0]).join('line').attr('class', 'grid').attr('x1', t => t[1]).attr('x2', t => t[1]).attr('y1', 0).attr('y2', floor - 30);
-  gAxis.selectAll('rect').data([0]).join('rect').attr('y', floor - 30).attr('width', W).attr('height', 30).attr('fill', '#15171a');
+  gAxis.selectAll('rect').data([0]).join('rect').attr('y', floor - 30).attr('width', W).attr('height', H - floor + 31).attr('fill', '#15171a');
   let used = -99;
-  const told = ticks.map(([y, at]) => [y, gathered ? Math.max(half(y), Math.min(gathered.wide - half(y), at)) : at]);
+  const told = ticks.filter(t => !gathered || (t[1] > 0 && t[1] < gathered.wide)).map(([y, at]) => [y, gathered ? Math.max(half(y), Math.min(gathered.wide - half(y), at)) : at]);
   gAxis.selectAll('text').data(told.filter(([y, at]) => at - half(y) >= used && (used = at + half(y), true)), t => t[0]).join('text').attr('class', 'tick').attr('x', t => t[1]).attr('y', floor - 10).text(t => era(t[0]));
   gNames.selectAll('text').data(named()).join('text').attr('class', 'bandname').attr('x', 12)
     .attr('y', nameY).text(b => b.name)
@@ -465,7 +465,7 @@ function gather(e, still) {
   for (let i = 0; i < Math.max(causes.length, effects.length); i++) for (const side of [causes, effects]) if (side[i]) order.push(side[i]);
   const most = d3.max([e, ...order], weightOf), low = small ? 17 : 21, R = small ? 15 : 24;
   const radius = n => (n === e ? 9 : 4) + ((n === e ? R : low / 2) - (n === e ? 9 : 4)) * Math.sqrt(weightOf(n) / most);
-  const mid = aw * (sheet() ? 0.5 : Math.max(0.3, Math.min(0.7, (causes.length + 1) / (order.length + 2)))), edge = small ? 14 : 24, gap = small ? 58 : 130;
+  const slim = aw < 640, mid = aw * (slim ? 0.5 : Math.max(0.3, Math.min(0.7, (causes.length + 1) / (order.length + 2)))), edge = slim ? 14 : 24, gap = slim ? 58 : 130;
   const wide = n => n.name.length * size * WIDE;
 
   // Rows inside each band: an event takes the first one where it and its name fit.
@@ -521,7 +521,7 @@ function gather(e, still) {
   }
 
   const put = t => { for (const n of picked) { const s = p.spot.get(n), f = from.get(n); n.x = f[0] + (s.x - f[0]) * t; n.y = f[1] + (s.y - f[1]) * t; n.r = f[2] + (s.r - f[2]) * t; } };
-  svg.interrupt(); pulling?.stop(); zoom.scaleExtent([1, 8]);
+  svg.interrupt(); pulling?.stop(); zoom.scaleExtent([1, 3]);
   put(1); svg.call(zoom.transform, d3.zoomIdentity);
   if (still || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
   put(0);
@@ -704,7 +704,7 @@ function mark() {
 const shut = () => { hits.style.display = 'none'; box.setAttribute('aria-expanded', false); };
 function pick(n) { const f = list[n]; if (!f) return; box.value = ''; list = []; shut(); box.blur(); select(f.e); }
 box.addEventListener('input', suggest);
-box.addEventListener('focus', () => box.value.trim() && suggest());
+box.addEventListener('focus', () => { $('first').style.display = 'none'; if (box.value.trim()) suggest(); });
 box.addEventListener('blur', () => { shut(); resized(); });
 box.addEventListener('keydown', ev => {
   if (ev.key === 'Enter') { if (!list.length) suggest(); pick(at); }

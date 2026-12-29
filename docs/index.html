@@ -14,6 +14,7 @@ html,body{height:100%;margin:0;overscroll-behavior:none;-webkit-text-size-adjust
 body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans);display:grid;grid-template-rows:auto auto minmax(0,1fr);overflow:hidden}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
+button,select,input,a,li{touch-action:manipulation}
 :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:10px 20px;border-bottom:1px solid var(--line)}
 h1{font:500 25px/1.1 var(--serif);margin:0}
@@ -98,7 +99,7 @@ td button:hover{text-decoration:underline}
 #help{position:absolute;left:20px;bottom:42px;max-width:400px;max-height:calc(100% - 54px);overflow:auto;overscroll-behavior:contain;background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:14px 16px;font-size:13.5px;display:none;z-index:4}
 #help h2{margin:0 40px 10px 0;font-size:22px}
 #help p{margin:0 0 8px}#help p:last-child{margin:0}
-@media(hover:none){.mouse{display:none}.chain{line-height:2.3}.meta a,.away button{display:inline-block;padding:8px 0}}
+@media(hover:none){.mouse{display:none}.chain{line-height:2.3}.meta a{padding:12px 8px;margin:0 -8px}.away button{padding:8px 0}}
 @media(max-width:760px),(max-height:500px){
   /* The title shares its row with the list and the help, so that the chart keeps most of the screen. */
   header{position:relative;padding:6px 12px;gap:0 6px}header p,.when{display:none}.tools{display:contents}
@@ -178,8 +179,8 @@ td button:hover{text-decoration:underline}
 </main>
 <script>window.BORDERS = {}; window.DETAILS = {};</script>
 <script src="vendor/d3.min.js"></script>
-<script src="data.js?v=7f3000749a"></script>
-<script src="find.js?v=7f3000749a"></script>
-<script src="app.js?v=7f3000749a"></script>
+<script src="data.js?v=c2b56798ff"></script>
+<script src="find.js?v=c2b56798ff"></script>
+<script src="app.js?v=c2b56798ff"></script>
 </body>
 </html>
